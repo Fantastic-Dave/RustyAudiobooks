@@ -35,6 +35,7 @@ fn main() {
     let mut t = T1 { w: win, q, main, out, px: (w * sc, h * sc), buf: vec![Rgb8Pixel::default(); (w * sc * h * sc) as usize] };
     fn app(t: &T1) -> App<'_> { t.main.global::<App>() }
     let has = |c: bool, n: &str| println!("{} {n}", if c { "PASS" } else { "FAIL" });
+    if std::env::var("LOCK").is_ok() { return lock(t, core) }
     if std::env::var("UPDATES").is_ok() { return updates(t, core) }
     if std::env::var("LOOKS").is_ok() { return looks(t, core) }
     if std::env::var("NEW").is_ok() { return more(t, core) }
@@ -148,4 +149,25 @@ fn updates(mut t: T1, core: Arc<Core>) {
     web("/mode/bad"); t.act("update-get", ""); t.pump(1500); has(toast(&t).contains("didn't match") && !core.cache.join("update.apk").exists() && OPENED.lock().unwrap().is_empty(), "a tampered download is thrown away");
     web("/mode/ok"); t.act("update-see", ""); t.act("update-get", ""); t.pump(1500); has(OPENED.lock().unwrap().iter().any(|x| x.starts_with("install ")) && core.cache.join("update.apk").metadata().is_ok_and(|m| m.len() == 3_000_000), "a good one goes to Android's installer"); t.shot("u5-waiting");
     ui::install_failed(String::new()); t.pump(200); has(title(&t).contains("is out"), "saying no keeps the offer"); let n = web("/count"); t.act("setting", "updates"); has(title(&t) == "" && !core.cache.join("update.apk").exists(), "turning it off clears everything"); core.edit_settings(|x| x.updates_seen = 0); ui::set_visible(false); ui::set_visible(true); t.pump(800); has(web("/count") == n, "and it's quiet again");
+}
+
+/// The player's lock, by touch, in every layout.
+fn lock(mut t: T1, core: Arc<Core>) {
+    let has = |c: bool, n: &str| println!("{} {n}", if c { "PASS" } else { "FAIL" }); let (w, h) = (t.px.0 as f32 / 2., t.px.1 as f32 / 2.);
+    core.sign_in("127.0.0.1:13378", "root", "testpass", vec![], false).unwrap(); let b = core.libraries().into_iter().find(|l| !l.podcast).unwrap().id; core.select_library(&b); core.refresh_all().unwrap();
+    let tm = core.items().iter().find(|i| i.title.starts_with("The Time Machine")).unwrap().id.clone(); core.set_place(&tm, "", 820., 1980.);
+    t.act("tab", "home"); t.pump(800); t.act("play", &format!("{tm}|")); t.pump(1500); t.act("open", "player"); t.pump(300); if core.snapshot().playing { t.act("toggle", ""); t.pump(400); }
+    let press = |t: &T1, x: f32, y: f32, down: bool| { let position = LogicalPosition::new(x, y); t.main.window().dispatch_event(WindowEvent::PointerMoved { position }); t.main.window().dispatch_event(if down { WindowEvent::PointerPressed { position, button: PointerEventButton::Left } } else { WindowEvent::PointerReleased { position, button: PointerEventButton::Left } }); };
+    for d in [0, 1, 3] { let n = ["Original", "Classic", "", "Ink"][d]; t.act("design", &d.to_string()); t.act("mode", "2"); t.pump(200); t.shot(&format!("k{d}-open"));
+        let row = h - if d == 1 { 38. } else { 36. }; // the bottom row
+        t.tap(w - 45., row); t.pump(200); has(core.settings().locked, &format!("{n}: the lock button locks")); t.shot(&format!("k{d}-locked"));
+        let p = core.snapshot().pos; let mut y = 70.; while y < h - 75. { for x in [30., w * 0.28, w * 0.75, w - 30.] { t.tap(x, y); if core.snapshot().playing { t.act("toggle", ""); t.pump(150); } if t.main.global::<App>().get_screen() != Screen::Player { t.act("open", "player"); } } y += 34.; }
+        has((core.snapshot().pos - p).abs() < 3. && t.main.global::<App>().get_sheet() == Sheet::None, &format!("{n}: touching all over it never moves your place"));
+        t.tap(w / 2., h - if d == 1 { 118. } else { 118. }); t.pump(500); has(core.snapshot().playing, &format!("{n}: play still works")); t.act("toggle", ""); t.pump(300);
+        t.tap(w - 90., row); t.pump(150); has(core.settings().locked, &format!("{n}: a quick tap doesn't unlock"));
+        t.tap(60., row); t.pump(200); has(t.main.global::<App>().get_screen() == Screen::Bedtime, &format!("{n}: the sleep timer opens while locked")); t.act("sleep-more", ""); t.act("back", ""); t.pump(300); t.shot(&format!("k{d}-locked-sleep"));
+        press(&t, w - 90., row, true); t.pump(450); t.shot(&format!("k{d}-holding")); t.pump(500); press(&t, w - 90., row, false); t.pump(200); has(!core.settings().locked, &format!("{n}: holding unlocks")); t.act("sleep-off", ""); let q = core.snapshot().pos; t.act("skip-forward", ""); t.pump(300); has(core.snapshot().pos > q + 20., &format!("{n}: and the controls are back"));
+    }
+    t.act("design", "0"); t.pump(200); let mut y = 0.; let k: Vec<Seg> = (0..36).map(|i| { let e = [0.6, 1., 1.1, 1.2, 0.8, 0.7, 1.3][i % 7] / 33.; let s = Seg { y, h: if i > 33 { 0.004 } else { e }, label: (i + 1).to_string().as_str().into(), state: if i < 4 { 2 } else { (i == 4) as i32 }, fill: 0.2 }; y += s.h; s }).collect();
+    t.main.global::<App>().set_edge(slint::ModelRc::new(slint::VecModel::from(k))); t.shot("k-many");
 }

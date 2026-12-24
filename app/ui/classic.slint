@@ -1,6 +1,6 @@
 import { T, I, Book, Shelf, Sheet, Screen, Row3 } from "theme.slint";
 import { App } from "app.slint";
-import { Icon, Tap, IconTap, Small, Cover, Tile } from "widgets.slint";
+import { Icon, Tap, IconTap, Small, Cover, Tile, LockedRow } from "widgets.slint";
 
 // The Classic design's own layout, after the look of the official Audiobookshelf app:
 // a bar and a strip of tabs at the top, covers standing on wooden shelves, and a centred player.
@@ -71,29 +71,31 @@ export component ClassicPlayer inherits Rectangle {
             Cover { width: mid.art; height: mid.art; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; r: 3px; book: App.now; } }
         Text { text: App.now.title; color: T.ink; font-size: 21px; font-weight: 600; horizontal-alignment: center; overflow: elide; }
         Text { text: App.now.sub; color: T.ink; opacity: 0.85; font-size: 16px; horizontal-alignment: center; overflow: elide; }
-        if App.undo != "": HorizontalLayout { alignment: center; padding-top: 6px; Small { text: App.undo; has-icon: true; icon: I.undo; clicked => { App.act("undo", ""); } } }
+        if App.undo != "" && !App.locked: HorizontalLayout { alignment: center; padding-top: 6px; Small { text: App.undo; has-icon: true; icon: I.undo; clicked => { App.act("undo", ""); } } }
         Rectangle { height: 14px; }
         // the whole book, then the chapter
         HorizontalLayout { Text { text: App.pos; color: T.ink; font-size: 15px; } Rectangle { horizontal-stretch: 1; } Text { text: App.left-book; color: T.ink; font-size: 15px; } }
         bk := Rectangle { height: 22px; accessible-role: slider; accessible-label: "Book position"; accessible-value: App.pos; accessible-value-maximum: 1; accessible-value-minimum: 0; accessible-action-set-value(v) => { App.num("seek-frac", v.to-float()); }
             Rectangle { height: 5px; border-radius: 2.5px; background: T.sub.with-alpha(0.4); clip: true; Rectangle { x: 0; width: parent.width * App.frac; background: T.ink; } }
-            bt := TouchArea { property <bool> drag; property <length> x0; pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.drag = false; self.x0 = self.mouse-x; } if (e.kind == PointerEventKind.up) { if (self.drag) { App.num("seek-frac", clamp(self.mouse-x / self.width, 0, 1)); } App.scrub = ""; self.drag = false; } if (e.kind == PointerEventKind.cancel) { App.scrub = ""; self.drag = false; } } moved => { if (abs(self.mouse-x - self.x0) > 12px) { self.drag = true; } if (self.drag) { App.num("scrub", clamp(self.mouse-x / self.width, 0, 1)); } } } }
+            bt := TouchArea { enabled: !App.locked; property <bool> drag; property <length> x0; pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.drag = false; self.x0 = self.mouse-x; } if (e.kind == PointerEventKind.up) { if (self.drag) { App.num("seek-frac", clamp(self.mouse-x / self.width, 0, 1)); } App.scrub = ""; self.drag = false; } if (e.kind == PointerEventKind.cancel) { App.scrub = ""; self.drag = false; } } moved => { if (abs(self.mouse-x - self.x0) > 12px) { self.drag = true; } if (self.drag) { App.num("scrub", clamp(self.mouse-x / self.width, 0, 1)); } } } }
         Text { height: 26px; vertical-alignment: center; horizontal-alignment: center; text: App.play-error != "" ? App.play-error : App.buffering ? "Loading…" : App.scrub != "" ? App.scrub : App.chapter; color: App.play-error != "" ? T.red : T.ink; font-size: 16px; font-weight: 600; overflow: elide; }
         ct := Rectangle { height: 34px;
             Rectangle { height: 7px; border-radius: 3.5px; background: T.sub.with-alpha(0.4); clip: true; Rectangle { x: 0; width: parent.width * App.chapter-frac; background: T.ink; } }
             Rectangle { x: (parent.width - 18px) * clamp(cs.pressed ? cs.mouse-x / cs.width : App.chapter-frac, 0, 1); width: 18px; height: 18px; border-radius: 9px; background: T.ink; }
-            cs := TouchArea { clicked => { App.num("chapter-frac", clamp(self.mouse-x / self.width, 0, 1)); } accessible-role: slider; accessible-label: "Position in chapter"; accessible-value: App.left-chapter; } }
+            cs := TouchArea { enabled: !App.locked; clicked => { App.num("chapter-frac", clamp(self.mouse-x / self.width, 0, 1)); } accessible-role: slider; accessible-label: "Position in chapter"; accessible-value: App.left-chapter; } }
         Text { text: App.left-chapter; color: T.ink; font-size: 15px; horizontal-alignment: right; }
         HorizontalLayout { height: 100px; alignment: space-between;
-            VerticalLayout { alignment: center; IconTap { x: -10px; icon: I.first; size: 28px; label: "Previous chapter"; clicked => { App.act("prev", ""); } } }
-            VerticalLayout { alignment: center; Tap { width: 56px; height: 64px; border-radius: 6px; label: "Back " + App.back-label; clicked => { App.act("skip-back", ""); } VerticalLayout { alignment: center; HorizontalLayout { alignment: center; Icon { source: I.replay; size: 32px; } } Text { text: App.back-label; color: T.ink; font-size: 14px; font-weight: 600; horizontal-alignment: center; } } } }
+            VerticalLayout { alignment: center; IconTap { x: -10px; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; icon: I.first; size: 28px; label: "Previous chapter"; clicked => { App.act("prev", ""); } } }
+            VerticalLayout { alignment: center; Tap { width: 56px; height: 64px; border-radius: 6px; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; label: "Back " + App.back-label; clicked => { App.act("skip-back", ""); } VerticalLayout { alignment: center; HorizontalLayout { alignment: center; Icon { source: I.replay; size: 32px; } } Text { text: App.back-label; color: T.ink; font-size: 14px; font-weight: 600; horizontal-alignment: center; } } } }
             VerticalLayout { alignment: center; Tap { width: 80px; height: 80px; border-radius: 40px; background: T.gold; label: App.playing ? "Pause" : "Play"; clicked => { App.act("toggle", ""); } Icon { source: App.playing ? I.pause : I.play; tint: T.on-gold; size: 36px; } } }
-            VerticalLayout { alignment: center; Tap { width: 56px; height: 64px; border-radius: 6px; label: "Forward " + App.fwd-label; clicked => { App.act("skip-forward", ""); } VerticalLayout { alignment: center; HorizontalLayout { alignment: center; Icon { source: I.redo; size: 32px; } } Text { text: App.fwd-label; color: T.ink; font-size: 14px; font-weight: 600; horizontal-alignment: center; } } } }
-            VerticalLayout { alignment: center; IconTap { x: 10px; icon: I.last; size: 28px; label: "Next chapter"; clicked => { App.act("next", ""); } } } }
-        HorizontalLayout { height: 52px; alignment: space-between;
+            VerticalLayout { alignment: center; Tap { width: 56px; height: 64px; border-radius: 6px; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; label: "Forward " + App.fwd-label; clicked => { App.act("skip-forward", ""); } VerticalLayout { alignment: center; HorizontalLayout { alignment: center; Icon { source: I.redo; size: 32px; } } Text { text: App.fwd-label; color: T.ink; font-size: 14px; font-weight: 600; horizontal-alignment: center; } } } }
+            VerticalLayout { alignment: center; IconTap { x: 10px; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; icon: I.last; size: 28px; label: "Next chapter"; clicked => { App.act("next", ""); } } } }
+        if App.locked: LockedRow { }
+        if !App.locked: HorizontalLayout { height: 60px; alignment: space-between;
             IconTap { icon: I.bookmark; size: 26px; enabled: !App.now-podcast; opacity: App.now-podcast ? 0 : 1; tint: App.marked ? T.blue : T.ink; label: App.marked ? "Bookmark saved" : "Bookmark"; clicked => { App.act("bookmark", ""); } }
             Tap { width: 76px; height: 48px; border-radius: 6px; label: "Speed " + App.speed; clicked => { App.sheet = Sheet.speed; } Text { text: App.speed; color: T.ink; font-size: 21px; } }
             Tap { min-width: max(48px, sm.preferred-width + 34px); height: 48px; border-radius: 6px; label: App.sleep-text; clicked => { App.act("open", "bedtime"); } if !App.sleep-on: Icon { source: I.moon; size: 26px; } sm := Text { visible: App.sleep-on; text: App.sleep-on ? App.sleep-text : ""; color: T.blue; font-size: 18px; font-weight: 600; } }
-            IconTap { icon: I.list; size: 26px; label: "Chapters"; clicked => { App.act("chapter-sheet", ""); } } }
+            IconTap { icon: I.list; size: 26px; label: "Chapters"; clicked => { App.act("chapter-sheet", ""); } }
+            IconTap { icon: I.lock; size: 26px; label: "Lock the controls"; clicked => { App.act("lock", ""); } } }
     }
 }

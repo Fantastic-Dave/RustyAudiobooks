@@ -93,3 +93,20 @@ export component LineView inherits Rectangle {
         if root.k == Kind.bar: VerticalLayout { spacing: 6px; padding-top: 6px; padding-bottom: 6px; Text { text: root.l.title; color: T.ink; font-size: 16px; font-weight: 600; wrap: word-wrap; } Bar1 { value: root.l.value; } if root.l.sub != "": Text { text: root.l.sub; color: T.sub; font-size: 14px; wrap: word-wrap; } }
     }
 }
+
+/// A player button: a picture, or a short value, over its name.
+export component Tile2 inherits Tap { in property <image> icon; in property <string> big; in property <string> text; in property <bool> hot; property <color> c: hot ? T.on-blue : T.ink;
+    label: text; height: 60px; horizontal-stretch: 1; preferred-width: 0px; border-radius: min(18px, T.r-pill); background: hot ? T.blue : T.card;
+    if root.big == "": Icon { x: (parent.width - 24px) / 2; y: 9px; source: root.icon; tint: root.c; size: 24px; }
+    if root.big != "": Text { y: 8px; height: 26px; text: root.big; color: root.c; font-size: 18px; font-weight: 700; vertical-alignment: center; }
+    Text { y: 35px; width: parent.width; height: 18px; text: root.text; color: root.c; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; } }
+/// What the player's bottom row becomes while it is locked. Unlocking takes a deliberate hold.
+export component LockedRow inherits HorizontalLayout { height: 60px; spacing: 8px;
+    Tile2 { icon: I.moon; text: App.sleep-on ? App.sleep-text : "Sleep"; label: "Sleep timer" + (App.sleep-on ? ", " + App.sleep-text : ""); hot: App.sleep-on; clicked => { App.act("open", "bedtime"); } }
+    hold := Rectangle { horizontal-stretch: 2; preferred-width: 0px; border-radius: min(18px, T.r-pill); background: T.card; border-width: T.line; border-color: T.edge; clip: true;
+        accessible-role: button; accessible-label: "Controls locked. Unlock"; accessible-action-default => { App.act("unlock", ""); }
+        property <float> fill: ht.pressed ? 1 : 0; animate fill { duration: ht.pressed ? 700ms : 150ms; }
+        Rectangle { x: 0; width: parent.width * hold.fill; background: T.pale; }
+        HorizontalLayout { alignment: center; spacing: 10px; VerticalLayout { alignment: center; Icon { source: I.lock; size: 22px; } } Text { text: "Hold to unlock"; color: T.ink; font-size: 16px; font-weight: 700; vertical-alignment: center; } }
+        ht := TouchArea { }
+        Timer { interval: 700ms; running: ht.pressed; triggered => { App.act("unlock", ""); } } } }

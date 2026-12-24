@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
-pub struct Settings { pub speed: f64, pub back: u32, pub forward: u32, pub auto_rewind: bool, pub boost: f32, pub sleep_mins: u32, pub shake: bool, pub wifi_only: bool, pub provider: String, pub library: String, pub stop_on_headset: bool, pub sort: u32, pub desc: bool, pub grid: bool, pub theme: u32, pub design: u32, /** ask GitHub about new versions; off unless the person turns it on */ pub updates: bool, pub updates_seen: i64, pub read_size: u32, pub read_plain: bool }
-impl Default for Settings { fn default() -> Self { Self { speed: 1., back: 30, forward: 30, auto_rewind: true, boost: 1., sleep_mins: 25, shake: true, wifi_only: false, provider: "audible.uk".into(), library: String::new(), stop_on_headset: true, sort: 0, desc: false, grid: true, theme: 0, design: 0, updates: false, updates_seen: 0, read_size: 18, read_plain: false } } }
+pub struct Settings { pub speed: f64, pub back: u32, pub forward: u32, pub auto_rewind: bool, pub boost: f32, pub sleep_mins: u32, pub shake: bool, pub wifi_only: bool, pub provider: String, pub library: String, pub stop_on_headset: bool, pub sort: u32, pub desc: bool, pub grid: bool, pub theme: u32, pub design: u32, /** ask GitHub about new versions; off unless the person turns it on */ pub updates: bool, pub updates_seen: i64, /** player controls locked against stray touches */ pub locked: bool, pub read_size: u32, pub read_plain: bool }
+impl Default for Settings { fn default() -> Self { Self { speed: 1., back: 30, forward: 30, auto_rewind: true, boost: 1., sleep_mins: 25, shake: true, wifi_only: false, provider: "audible.uk".into(), library: String::new(), stop_on_headset: true, sort: 0, desc: false, grid: true, theme: 0, design: 0, updates: false, updates_seen: 0, locked: false, read_size: 18, read_plain: false } } }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]

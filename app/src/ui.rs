@@ -369,7 +369,7 @@ impl Ui {
         a.set_left_chapter(s(if ch.len() > 1 { format!("{} left in chapter", util::human((c.end - n.pos) / n.speed)) } else { util::clock(n.pos) })); a.set_left_book(s(format!("{} left{}", util::human((n.duration - n.pos) / n.speed), if n.episode.is_empty() { " in book" } else { "" }))); a.set_pos(s(util::clock(n.pos)));
         a.set_speed(s(format!("{}×", n.speed))); a.set_speed_value(n.speed as f32); a.set_play_error(s(&n.error)); a.set_now_podcast(!n.episode.is_empty());
         a.set_undo(s(n.undo.map_or(String::new(), |t| format!("Return to {}", util::clock(t))))); a.set_saved_ok(n.saved); a.set_saved(s(if n.saved { "Place saved on server" } else if n.online { "Saving your place…" } else { "Place saved on phone" }));
-        let st = self.core.settings(); a.set_back_label(s(format!("−{}", st.back))); a.set_fwd_label(s(format!("+{}", st.forward)));
+        let st = self.core.settings(); a.set_locked(st.locked); a.set_back_label(s(format!("−{}", st.back))); a.set_fwd_label(s(format!("+{}", st.forward)));
         a.set_marked(self.core.bookmarks(&n.item).iter().any(|b| (b.time - n.pos).abs() < 3.));
         let mins = n.sleep.map(|x| (x / 60.).ceil().max(0.) as i64);
         a.set_sleep_on(n.sleep.is_some()); a.set_sleep_text(s(mins.map_or("Sleep timer".into(), |m| format!("{m} min")))); a.set_sleep_num(s(mins.map_or("Off".into(), |m| m.to_string()))); a.set_sleep_unit(s(if n.sleep_chapter { "to the chapter's end" } else if n.sleep.is_some() { if n.playing { "minutes to go" } else { "minutes, paused" } } else { "no sleep timer" }));
@@ -431,7 +431,10 @@ impl Ui {
     }
 
     // ---- taps ------------------------------------------------------------------------------
+    /// While the player is locked, nothing on it may move your place. Play, the sleep timer and headphone buttons still work.
+    fn barred(&self, a: &str) -> bool { self.stack.last() == Some(&Screen::Player) && matches!(a, "seek-frac" | "tap-frac" | "chapter-frac" | "scrub" | "skip-back" | "skip-forward" | "next" | "prev" | "undo" | "chapter-sheet" | "bookmark") && self.core.settings().locked }
     fn num(&mut self, a: &str, v: f64) {
+        if self.barred(a) { return }
         let n = self.core.snapshot(); let ch = n.chapters.get(n.chapter).cloned().unwrap_or_default();
         match a {
             "view" => { self.app().set_view(v as i32); self.app().set_library_y(0.); self.library() }
@@ -446,6 +449,7 @@ impl Ui {
     fn choosing(&self) { self.app().set_chosen_count(s(format!("{} chosen", self.picked.len()))) }
     fn sso_done(&mut self, uri: String) { self.app().set_busy(true); self.app().set_error("".into()); job(&self.core, move |c| c.sso_finish(&uri), |u, r| { u.app().set_busy(false); let signed = u.core.account().is_some() && !u.core.signed_out(); match r { Err(e) if !signed => { u.go(Screen::Login); u.err(e) } Err(e) => u.toast(e.to_string()), _ => { u.app().set_can_cancel(false); u.last_refresh = Some(Instant::now()); u.go(Screen::Home) } } }) }
     fn act(&mut self, a: &str, b: &str) {
+        if self.barred(a) { return }
         let core = self.core.clone(); let id = self.item.as_ref().map(|i| i.lite.id.clone()).unwrap_or_default();
         match a {
             "back" => { self.back(); } "tab" => { let sc = match b { "library" => Screen::Library, "downloads" => Screen::Downloads, "more" => Screen::More, _ => Screen::Home }; if self.stack.last() == Some(&sc) { self.app().set_home_y(0.); self.app().set_library_y(0.) } self.go(sc) } "tab-library" => self.go(Screen::Library),
@@ -480,6 +484,7 @@ impl Ui {
             "play" => { let (i, e) = b.split_once('|').unwrap_or((b, "")); self.play(i, e, None) }
             "play-toggle" => { let (i, e) = b.split_once('|').unwrap_or((b, "")); let n = core.snapshot(); if n.active && n.item == i && n.episode == e { self.act("toggle", "") } else { self.play(i, e, None) } }
             "play-book" => self.play(&id, "", None), "play-at" => { let (i, e) = if self.stack.last() == Some(&Screen::Places) { self.place_of() } else { (id, String::new()) }; let t: f64 = b.parse().unwrap_or(0.); let n = core.snapshot(); if n.active && n.item == i && n.episode == e { core.seek(t + 0.01); if !n.playing { core.resume() } self.go(Screen::Player) } else { self.play(&i, &e, Some(t)) } }
+            "lock" | "unlock" => { core.edit_settings(|x| x.locked = a == "lock"); self.app().set_locked(a == "lock"); }
             "toggle" => { std::thread::spawn(move || core.toggle()); } "skip-back" => core.skip(-(core.settings().back as f64)), "skip-forward" => core.skip(core.settings().forward as f64), "next" => core.next_chapter(), "prev" => core.prev_chapter(), "undo" => { core.undo(); self.edge_key = Default::default() }
             "chapter" => { core.chapter(b.parse().unwrap_or(0)); self.app().set_sheet(Sheet::None) }
             "chapter-sheet" => { let n = core.snapshot(); self.app().set_now_chapters(model(n.chapters.iter().enumerate().map(|(i, c)| row(i.to_string(), &c.title, "", util::human((c.end - c.start) / n.speed), i == n.chapter)).collect())); self.app().set_sheet(Sheet::Chapters) }
