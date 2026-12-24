@@ -599,18 +599,11 @@ impl JavaHelper {
         })
     }
 
-    /// Sets the motion preference of `ctx` to reduced when Android doesn't run animators,
-    /// which "Remove animations" under Settings > Accessibility turns off. Android sends no
-    /// configuration change for this setting, so call it at startup and again whenever the
-    /// window gains focus.
+    /// Upstream switches the toolkit to reduced motion when Android isn't running animators, which
+    /// battery saver and a developer option also cause. In that mode a flicked list stops dead the
+    /// moment the finger lifts. Android's own lists keep gliding then, so this app's do too.
     pub fn set_motion_preference(&self, ctx: &i_slint_core::SlintContext) {
-        if let Ok(enabled) = self.with_jni_env(|env, helper| helper.animators_enabled(env)) {
-            ctx.set_motion_preference(if enabled {
-                MotionPreference::NoPreference
-            } else {
-                MotionPreference::Reduced
-            });
-        }
+        ctx.set_motion_preference(MotionPreference::NoPreference);
     }
 
     /// Returns the theme's `android:colorAccent`, or `None` if the theme doesn't set it.

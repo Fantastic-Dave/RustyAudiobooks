@@ -411,10 +411,8 @@ impl AndroidWindowAdapter {
                             self.long_press.replace(Some(LongPressDetection { position, _timer }));
                             if let Some(p) = motion_event.pointers().next() {
                                 let at = touch_pos_pointer(&p);
-                                let time = self
-                                    .flywheel
-                                    .borrow_mut()
-                                    .down(motion_event.event_time(), (at.x as f32, at.y as f32));
+                                let time = motion_event.event_time();
+                                self.flywheel.borrow_mut().down(time, (at.x as f32, at.y as f32));
                                 self.window.dispatch_event(WindowEvent::internal(
                                     InternalEvent::Touch {
                                         id: p.pointer_id(),
@@ -434,10 +432,34 @@ impl AndroidWindowAdapter {
                             self.long_press.take();
                             if let Some(p) = motion_event.pointers().next() {
                                 let at = touch_pos_pointer(&p);
-                                let time = self
-                                    .flywheel
-                                    .borrow_mut()
-                                    .up(motion_event.event_time(), (at.x as f32, at.y as f32));
+                                let mut time = motion_event.event_time();
+                                let spot = (at.x as f32, at.y as f32);
+                                let speed = self.flywheel.borrow_mut().up(time, spot);
+                                if let Some(speed) = speed {
+                                    let mut run: Vec<_> =
+                                        crate::flywheel::Flywheel::run(time, spot, speed)
+                                            .into_iter()
+                                            .map(|(t, p)| {
+                                                time = t;
+                                                (
+                                                    i_slint_core::lengths::LogicalPoint::new(
+                                                        p.0 as _, p.1 as _,
+                                                    ),
+                                                    self.java_helper.input_timestamp(t, &self.window),
+                                                )
+                                            })
+                                            .collect();
+                                    let last = run.pop().map(|l| l.1);
+                                    self.window.dispatch_event(WindowEvent::internal(
+                                        InternalEvent::Touch {
+                                            id: p.pointer_id(),
+                                            position: at,
+                                            phase: TouchPhase::Moved,
+                                            event_time: last,
+                                            history: TouchHistory { history: run },
+                                        },
+                                    ));
+                                }
                                 self.window.dispatch_event(WindowEvent::internal(
                                     InternalEvent::Touch {
                                         id: p.pointer_id(),
@@ -485,9 +507,9 @@ impl AndroidWindowAdapter {
                                         .history()
                                         .map(|sample| {
                                             let at = touch_pos_hist_pointer(&sample);
-                                            let mut time = sample.event_time();
+                                            let time = sample.event_time();
                                             if alone {
-                                                time = wheel.moved(time, (at.x as f32, at.y as f32));
+                                                wheel.moved(time, (at.x as f32, at.y as f32));
                                             }
                                             (at, self.java_helper.input_timestamp(time, &self.window))
                                         })
@@ -495,9 +517,9 @@ impl AndroidWindowAdapter {
                                 };
                                 #[cfg(not(feature = "aa-06"))]
                                 let history = TouchHistory::default();
-                                let mut time = now_event_time;
+                                let time = now_event_time;
                                 if alone {
-                                    time = wheel.moved(time, (event_pos.x as f32, event_pos.y as f32));
+                                    wheel.moved(time, (event_pos.x as f32, event_pos.y as f32));
                                 }
                                 drop(wheel);
                                 let event_time = self.java_helper.input_timestamp(time, &self.window);
