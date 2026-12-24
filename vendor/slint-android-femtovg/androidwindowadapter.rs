@@ -324,7 +324,7 @@ impl AndroidWindowAdapter {
             let mut result = Ok(());
             let read_input = iter.next(|event| match event {
                 InputEvent::KeyEvent(key_event) if key_event.key_code() == Keycode::Back => {
-                    if key_event.action() == KeyAction::Up && !crate::back_handled() {
+                    if key_event.action() == KeyAction::Up && !crate::back_handled(crate::back::Way::Key) {
                         let _ = self.java_helper.finish_activity();
                     }
                     InputStatus::Handled

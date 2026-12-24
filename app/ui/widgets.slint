@@ -10,9 +10,9 @@ export component Tap inherits Rectangle {
     // Designs that draw outlines need one wherever a card-coloured button would melt into the page.
     border-width: root.background == T.card ? T.line : 0px; border-color: T.edge;
     accessible-role: button; accessible-label: label; accessible-action-default => { if (enabled) { clicked(); } }
-    t := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    t := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
     out property <bool> pressed: t.pressed;
-    Rectangle { background: T.ink; opacity: t.pressed ? 0.09 : 0; border-radius: root.border-radius; }
+    Rectangle { background: T.ink; opacity: t.pressed ? 0.09 : App.desktop && t.has-hover ? 0.05 : 0; border-radius: root.border-radius; }
     @children
 }
 export component IconTap inherits Tap { in property <image> icon; in property <color> tint: T.ink; in property <length> size: 24px; width: 48px; height: 48px; border-radius: min(24px, T.r-pill); Icon { source: root.icon; tint: root.tint; size: root.size; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
@@ -34,7 +34,7 @@ export component Field inherits Rectangle {
         Rectangle { background: T.card; border-radius: T.r-field; border-width: ti.has-focus ? max(2px, T.line * 1.5) : T.line; border-color: ti.has-focus ? T.blue : T.edge; clip: true;
             if root.text == "" && root.hint != "": Text { text: root.hint; color: T.sub; font-size: 17px; x: 14px; y: 14px; width: parent.width - 28px; overflow: elide; }
             TouchArea { clicked => { ti.focus(); } }
-            ti := TextInput { text <=> root.text; color: T.ink; font-size: 17px; x: 14px; y: 13px; width: parent.width - 28px; height: parent.height - 24px; single-line: !root.multi; wrap: root.multi ? word-wrap : no-wrap; input-type: root.kind; selection-background-color: T.gold; selection-foreground-color: T.on-gold; accepted => { self.clear-focus(); root.accepted(); } edited => { root.edited(); } accessible-label: root.label; } } }
+            ti := TextInput { text <=> root.text; color: T.ink; font-size: 17px; x: 14px; y: 13px; width: parent.width - 28px; height: parent.height - 24px; single-line: !root.multi; wrap: root.multi ? word-wrap : no-wrap; input-type: root.kind; selection-background-color: T.gold; selection-foreground-color: T.on-gold; accepted => { self.clear-focus(); root.accepted(); } edited => { root.edited(); } changed has-focus => { App.typing = self.has-focus; } accessible-label: root.label; } } }
     public function take-focus() { ti.focus(); }
 }
 export component Cover inherits Rectangle {
@@ -67,7 +67,12 @@ export component RowItem inherits Tap {
 export component Top inherits Rectangle { in property <string> title; in property <bool> close; height: 48px; HorizontalLayout { spacing: 4px; Rectangle { width: 40px; IconTap { x: -8px; icon: root.close ? I.close : I.back; label: "Back"; clicked => { App.act("back", ""); } } } Text { text: root.title; color: T.ink; font-size: 20px; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; } @children } }
 export component Card inherits Rectangle { border-width: T.line; border-color: T.edge; background: T.card; border-radius: T.r-card; }
 /// Scrolling page body.
-export component Page inherits Flickable { in property <length> pad: 20px; in property <length> gap: 12px; content-width: self.width; content-height: max(self.height, pl.preferred-height); interactive: true; pl := VerticalLayout { alignment: start; padding-left: root.pad; padding-right: root.pad; padding-bottom: 24px; spacing: root.gap; @children } }
+/// A thin bar down the edge of a scrolling page, for a mouse. Put it inside the Flickable.
+export component Thumb inherits Rectangle { in property <length> view; in property <length> all; in-out property <length> at; property <length> room: view - self.height; in property <length> page-width;
+    x: page-width - 12px; y: -at + (all > view ? room * (-at / (all - view)) : 0px); width: 12px; height: max(36px, view * (view / max(all, 1px)));
+    Rectangle { x: 3px; width: ta.has-hover || ta.pressed ? 8px : 6px; border-radius: min(4px, T.r-pill); background: T.sub.with-alpha(ta.has-hover || ta.pressed ? 0.8 : 0.45); }
+    ta := TouchArea { property <length> from; property <length> was; pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.from = self.absolute-position.y + self.mouse-y; self.was = root.at; } } moved => { root.at = clamp(self.was - (self.absolute-position.y + self.mouse-y - self.from) * ((root.all - root.view) / max(1px, root.room)), root.view - root.all, 0px); } } }
+export component Page inherits Flickable { in property <length> pad: App.gut; if App.wide && root.content-height > root.height + 1px: Thumb { view: root.height; all: root.content-height; at <=> root.content-y; page-width: root.width; } in property <length> gap: 12px; content-width: self.width; content-height: max(self.height, pl.preferred-height); interactive: true; pl := VerticalLayout { alignment: start; padding-left: root.pad; padding-right: root.pad; padding-bottom: 24px; spacing: root.gap; @children } }
 export component Empty inherits VerticalLayout { in property <string> title; in property <string> text; in property <string> action; in property <string> act; vertical-stretch: 1; padding: 24px; padding-top: 64px; spacing: 10px; alignment: start; Text { text: root.title; color: T.ink; font-size: 22px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; } Body { text: root.text; horizontal-alignment: center; } if root.action != "": HorizontalLayout { alignment: center; padding-top: 8px; Button { text: root.action; clicked => { App.act(root.act, ""); } } } }
 
 /// A list of lines of any kind; the whole of every admin, podcast and tools page.

@@ -2,10 +2,11 @@
 
 <img src="android/icon-512.png" width="96" alt="">
 
-An Android client for [Audiobookshelf](https://www.audiobookshelf.org), written in Rust and light on memory. Built for Audiobookshelf 3.0; needs a server from 2.26 on, and a 64-bit phone with Android 10 or later.
+A client for [Audiobookshelf](https://www.audiobookshelf.org) on Android, Windows and Linux, written in Rust and light on memory. Built for Audiobookshelf 3.0; needs a server from 2.26 on, and a 64-bit phone with Android 10 or later, or a 64-bit computer with Windows 10 or later or Linux.
 
 ![The six designs by day](docs/designs-day.png)
 ![The player in each design by night](docs/designs-night.png)
+![On a computer](docs/desktop.png)
 
 ## What it does
 
@@ -14,13 +15,19 @@ An Android client for [Audiobookshelf](https://www.audiobookshelf.org), written 
 - Reads EPUB, MOBI, AZW3, PDF, CBZ and CBR.
 - Sleep timer that remembers where you dropped off, bookmarks, speed per book, lock screen controls, Android Auto.
 - Podcast, library and server administration, and single sign-on (OpenID).
+- On a computer: a sidebar and more covers per row in a wide window, keyboard shortcuts (listed under Settings), and your keyboard's media keys.
 - Six designs, each with a day and a night version. Classic follows the look of the official app.
 
-Not included: Chromecast and home screen widgets. This is an early release: Android Auto, conversion, email and some admin features have had little or no testing on real phones and servers.
+Not included: Chromecast and home screen widgets. This is an early release: Android Auto, conversion, email and some admin features have had little or no testing on real phones, computers and servers.
 
 ## Install
 
-Download `RustyAudiobooks.apk` from [Releases](https://github.com/Fantastic-Dave/RustyAudiobooks/releases/latest), open it on your phone, and allow installs from your browser when Android asks.
+Everything is under [Releases](https://github.com/Fantastic-Dave/RustyAudiobooks/releases/latest).
+
+- **Android:** open `RustyAudiobooks.apk` on your phone, and allow installs from your browser when Android asks.
+- **Windows:** run `RustyAudiobooks-Setup.exe`. It isn't signed with a paid certificate, so Windows may say it's from an unknown publisher; choose More info, then Run anyway.
+- **Debian, Ubuntu, Mint:** `sudo apt install ./RustyAudiobooks-Linux.deb`
+- **Other Linux:** unpack `RustyAudiobooks-Linux.tar.gz` and run `./install.sh` in it. `./install.sh remove` takes it away again.
 
 ## Privacy
 
@@ -33,6 +40,7 @@ This is an independent project, not made or endorsed by the Audiobookshelf team.
 - `core/` is the app without a face: server client, offline store, syncing, downloads, audio engine.
 - `app/` is the screens (`app/ui`, in Slint) and the code that drives them (`app/src/ui.rs`).
 - `app/src/android.rs` is sound output and the bridge to Android.
+- `app/src/desktop.rs` is the same for Windows and Linux, and `desktop/` holds the installer files.
 - `android/java/` is about 250 lines of Java. Android only accepts Java classes for background playback, lock screen controls and Android Auto.
 - `vendor/slint-android-femtovg` is Slint's Android backend, changed to draw with FemtoVG instead of Skia, so there is no C++ in the app.
 
@@ -48,7 +56,9 @@ On a computer with Android Studio's NDK and the Rust target `aarch64-linux-andro
 
 `package.sh` signs with the key in `KEYSTORE` (password in `KEYPASS`). Make one with `keytool`, and keep it safe and private: Android only installs an update over an app signed with the same key. The key for the published releases isn't in this repository.
 
-To publish an update, raise both version numbers in `android/AndroidManifest.xml` and the one in each `Cargo.toml`, then attach `RustyAudiobooks.apk` to a GitHub release tagged like `v0.3.1`.
+For Linux run `./package-linux.sh`, and for Windows `./build-windows.sh` followed by `makensis` on `desktop/setup.nsi` (its first lines show how). Both work on Linux.
+
+To publish an update, raise both version numbers in `android/AndroidManifest.xml` and the one in each `Cargo.toml`, then attach the APK, the Windows installer and both Linux files, under the names above, to a GitHub release tagged like `v0.4.0`. The updater looks for those names.
 
 ## Testing without a phone
 

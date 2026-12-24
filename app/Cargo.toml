@@ -1,11 +1,17 @@
 [package]
 name = "rustyaudiobooks-app"
-version = "0.3.3"
+version = "0.4.0"
 edition = "2024"
 license = "GPL-3.0-only"
 build = "build.rs"
 [features]
 gl-test = ["slint/backend-winit-x11", "slint/renderer-femtovg"]
+# The Windows and Linux program.
+desktop = ["slint/backend-winit", "slint/renderer-femtovg", "slint/unstable-winit-030", "dep:cpal", "dep:souvlaki", "dep:rfd", "dep:arboard", "dep:open", "dep:dirs", "dep:chrono", "dep:winreg"]
+[[bin]]
+name = "RustyAudiobooks"
+path = "src/main.rs"
+required-features = ["desktop"]
 [[example]]
 name = "gl"
 required-features = ["gl-test"]
@@ -25,6 +31,16 @@ i-slint-backend-android-activity = { version = "=1.19.1", features = ["native-ac
 [target.'cfg(not(target_os = "android"))'.dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-software", "software-renderer-path"] }
 i-slint-core = { version = "=1.19.1", default-features = false, features = ["std", "svg", "image-decoders"] }
+cpal = { version = "0.18", optional = true }
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"], optional = true }
+rfd = { version = "0.18", optional = true }
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"], optional = true }
+open = { version = "5", optional = true }
+dirs = { version = "6", optional = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+[target.'cfg(windows)'.dependencies]
+winreg = { version = "0.55", optional = true }
 
 [build-dependencies]
 slint-build = "=1.19.1"
+winresource = "0.1"

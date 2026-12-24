@@ -29,7 +29,7 @@ fn main() {
     let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer); set_platform(Box::new(P(w.clone()))).unwrap(); T0.with(|_| ());
     let d = std::env::temp_dir().join("flick"); let m = ui::open(Core::init(&d.join("d"), &d.join("c"))); let a = m.global::<App>(); w.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: S }); w.set_size(slint::PhysicalSize::new(610, 1290)); slint::ComponentHandle::show(&m).unwrap(); a.set_error("".into());
     let book = |i: i32| Book { id: format!("{i}").into(), title: format!("Book {i}").into(), sub: "Someone".into(), ..Default::default() };
-    a.set_books(ModelRc::new(VecModel::from((0..3000).map(book).collect::<Vec<_>>()))); a.set_grid(ModelRc::new(VecModel::from((0..1000).map(|r| Row3 { a: book(r * 3), b: book(r * 3 + 1), c: book(r * 3 + 2), n: 3 }).collect::<Vec<_>>()))); a.set_screen(Screen::Library);
+    a.set_books(ModelRc::new(VecModel::from((0..3000).map(book).collect::<Vec<_>>()))); a.set_screen(Screen::Library);
     let mut r = Rig { px: vec![Default::default(); 610 * 1290], fw: Flywheel::default(), who: Who::Ours, w: w.clone() }; r.run(200); let y = || -a.get_library_y(); let reduced = std::env::var("REDUCED").is_ok(); if reduced { i_slint_core::window::WindowInner::from_pub(&w).context().set_motion_preference(i_slint_core::MotionPreference::Reduced) }
     let mut bad = 0; let mut has = |ours: bool, ok: bool, n: String| { if ours && !ok { bad += 1 } println!("{} {n}", if ok { "ok  " } else { "BAD " }) };
     for (who, name) in [(Who::Toolkit, "toolkit"), (Who::Ours, "ours")] { r.who = who; let o = who == Who::Ours;

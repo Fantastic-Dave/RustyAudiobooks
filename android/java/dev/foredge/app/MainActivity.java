@@ -91,6 +91,11 @@ public class MainActivity extends NativeActivity {
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(answers, f, Context.RECEIVER_NOT_EXPORTED); else app.registerReceiver(answers, f);
     }
 
+    static void leave() {
+        MainActivity a = now.get();
+        if (a != null) a.runOnUiThread(a::finish);
+    }
+
     static void openUrl(String url) {
         MainActivity a = now.get();
         if (a != null) a.runOnUiThread(() -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (Exception e) { } });

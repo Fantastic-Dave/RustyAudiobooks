@@ -931,7 +931,7 @@ fn callback_on_back_invoked<'local>(
     // Forward Back as a Key.Back KeyPressed + KeyReleased pair; fall back to
     // Activity.finish() if unhandled.
     let _ = i_slint_core::api::invoke_from_event_loop(move || {
-        if crate::back_handled() {
+        if crate::back_handled(crate::back::Way::Call) {
             return;
         }
         if let Some(adaptor) = CURRENT_WINDOW.with_borrow(|x| x.upgrade()) {

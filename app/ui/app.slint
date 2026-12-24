@@ -1,4 +1,4 @@
-import { Screen, Sheet, Book, Row3, Shelf, Seg, Row, Diff, Found, Bar, Line, Para } from "theme.slint";
+import { Screen, Sheet, Book, Shelf, Seg, Row, Diff, Found, Bar, Line, Para } from "theme.slint";
 /// Everything the screens show, filled in by Rust. Taps go back through `act`.
 export global App {
     in-out property <Screen> screen: Screen.splash;
@@ -9,6 +9,10 @@ export global App {
     in-out property <bool> online: true;
     in-out property <bool> signed-out;
     in-out property <int> tab;
+    // a big window
+    in-out property <bool> wide; in-out property <bool> desktop; in-out property <bool> typing; in-out property <float> volume: 1; in-out property <length> body-w: 390px; in-out property <int> r-turn; in-out property <bool> r-way;
+    /// Space either side of lists and text, which are never stretched too wide to read, and of cover grids, which use it all.
+    out property <length> gut: wide ? max(28px, (body-w - 780px) / 2) : 20px; out property <length> side: wide ? 28px : 20px;
     callback act(string, string);
     callback num(string, float);
     callback need-cover(string);
@@ -26,7 +30,7 @@ export global App {
     // home
     in-out property <Book> lead; in-out property <bool> has-lead; in-out property <[Seg]> lead-edge; in-out property <[Book]> going; in-out property <[Shelf]> shelves; in-out property <bool> has-conflict; in-out property <string> conflict-text; in-out property <bool> has-night; in-out property <string> night-text; in-out property <bool> refreshing; in-out property <string> update-title; in-out property <string> update-text;
     // library
-    in-out property <string> library-name; in-out property <[Row]> libraries; in-out property <bool> podcasts; in-out property <int> view; in-out property <bool> as-grid: true; in-out property <[Row3]> grid; in-out property <[Book]> books; in-out property <[Row]> groups; in-out property <string> count; in-out property <string> filter-name; in-out property <[Row]> filters; in-out property <[Row]> sorts; in-out property <bool> sort-desc; in-out property <length> library-y; in-out property <length> home-y;
+    in-out property <string> library-name; in-out property <[Row]> libraries; in-out property <bool> podcasts; in-out property <int> view; in-out property <bool> as-grid: true; in-out property <[Book]> books; in-out property <[Row]> groups; in-out property <string> count; in-out property <string> filter-name; in-out property <[Row]> filters; in-out property <[Row]> sorts; in-out property <bool> sort-desc; in-out property <length> library-y; in-out property <length> home-y;
     // group
     in-out property <string> group-title; in-out property <string> group-sub; in-out property <[Book]> group-books; in-out property <bool> group-editable;
     // search

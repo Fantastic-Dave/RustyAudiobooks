@@ -32,6 +32,7 @@ use i_slint_core::api::{EventLoopError, PlatformError};
 use i_slint_core::platform::{Clipboard, WindowAdapter};
 use i_slint_renderer_femtovg::{FemtoVGOpenGLRendererExt, FemtoVGRendererExt};
 mod egl;
+mod back;
 mod flywheel;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -39,7 +40,11 @@ use std::sync::{Arc, Mutex};
 
 /// Called for the Back gesture or button; returns false when there is nowhere to go back to.
 pub static BACK_HOOK: Mutex<Option<fn() -> bool>> = Mutex::new(None);
-pub(crate) fn back_handled() -> bool {
+pub(crate) fn back_handled(way: back::Way) -> bool {
+    static PRESSES: Mutex<back::Presses> = Mutex::new(back::Presses::new());
+    if !PRESSES.lock().unwrap().is_new(way, std::time::Instant::now()) {
+        return true;
+    }
     let hook = *BACK_HOOK.lock().unwrap();
     hook.is_some_and(|f| f())
 }

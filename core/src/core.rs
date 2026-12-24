@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
-pub struct Settings { pub speed: f64, pub back: u32, pub forward: u32, pub auto_rewind: bool, pub boost: f32, pub sleep_mins: u32, pub shake: bool, pub wifi_only: bool, pub provider: String, pub library: String, pub stop_on_headset: bool, pub sort: u32, pub desc: bool, pub grid: bool, pub theme: u32, pub design: u32, /** ask GitHub about new versions; off unless the person turns it on */ pub updates: bool, pub updates_seen: i64, /** player controls locked against stray touches */ pub locked: bool, pub read_size: u32, pub read_plain: bool }
-impl Default for Settings { fn default() -> Self { Self { speed: 1., back: 30, forward: 30, auto_rewind: true, boost: 1., sleep_mins: 25, shake: true, wifi_only: false, provider: "audible.uk".into(), library: String::new(), stop_on_headset: true, sort: 0, desc: false, grid: true, theme: 0, design: 0, updates: false, updates_seen: 0, locked: false, read_size: 18, read_plain: false } } }
+pub struct Settings { pub speed: f64, pub back: u32, pub forward: u32, pub auto_rewind: bool, pub boost: f32, pub sleep_mins: u32, pub shake: bool, pub wifi_only: bool, pub provider: String, pub library: String, pub stop_on_headset: bool, pub sort: u32, pub desc: bool, pub grid: bool, pub theme: u32, pub design: u32, /** ask GitHub about new versions; off unless the person turns it on */ pub updates: bool, pub updates_seen: i64, /** player controls locked against stray touches */ pub locked: bool, /** on a computer: 0 to 1 */ pub volume: f32, pub read_size: u32, pub read_plain: bool }
+impl Default for Settings { fn default() -> Self { Self { speed: 1., back: 30, forward: 30, auto_rewind: true, boost: 1., sleep_mins: 25, shake: true, wifi_only: false, provider: "audible.uk".into(), library: String::new(), stop_on_headset: true, sort: 0, desc: false, grid: true, theme: 0, design: 0, updates: false, updates_seen: 0, locked: false, volume: 1., read_size: 18, read_plain: false } } }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -85,7 +85,7 @@ impl Core {
         let c = Arc::new(Core { store: RwLock::new(root.clone()), settings: RwLock::new(root.get("settings.json")), root, cache: cache.into(), accounts: Mutex::new(accounts), api: RwLock::new(None), db: Default::default(), engine: Engine::start(), now: Mutex::new(None), rev: AtomicU64::new(1), dl_wake: Default::default(), dl_lock: Default::default(), dl_cancel: AtomicBool::new(false), sync_lock: Mutex::new(()), device: RwLock::new(json!({"deviceId": id, "clientName": "RustyAudiobooks", "clientVersion": env!("CARGO_PKG_VERSION")})), hook: RwLock::new(None), metered: RwLock::new(None), visible: AtomicBool::new(false), live: AtomicBool::new(false), tasks: Default::default(), notes: Default::default(), server_rev: AtomicU64::new(1) });
         c.open_account();
         let s = c.settings();
-        c.engine.send(Cmd::Gain(s.boost));
+        c.engine.send(Cmd::Gain(s.boost * s.volume));
         c
     }
     fn spawn(self: Arc<Self>) {
@@ -102,7 +102,7 @@ impl Core {
     pub fn set_metered(&self, f: impl Fn() -> bool + Send + Sync + 'static) { *self.metered.write().unwrap() = Some(Box::new(f)) }
     pub fn set_device(&self, maker: &str, model: &str, sdk: i32) { let mut d = self.device.write().unwrap(); d["manufacturer"] = maker.into(); d["model"] = model.into(); d["sdkVersion"] = sdk.into(); }
     pub fn settings(&self) -> Settings { self.settings.read().unwrap().clone() }
-    pub fn edit_settings(&self, f: impl FnOnce(&mut Settings)) { let s = { let mut s = self.settings.write().unwrap(); f(&mut s); s.clone() }; self.root.put("settings.json", &s); self.engine.send(Cmd::Gain(s.boost)); self.bump(); }
+    pub fn edit_settings(&self, f: impl FnOnce(&mut Settings)) { let s = { let mut s = self.settings.write().unwrap(); f(&mut s); s.clone() }; self.root.put("settings.json", &s); self.engine.send(Cmd::Gain(s.boost * s.volume)); self.bump(); }
 
     // ---- accounts --------------------------------------------------------------------------
     fn store(&self) -> Store { self.store.read().unwrap().clone() }
@@ -320,7 +320,7 @@ impl Core {
     pub fn resolve(self: &Arc<Self>, c: &Conflict, time: f64, play: bool) -> Res<()> {
         { let mut db = self.db.lock().unwrap(); db.conflicts.remove(&c.key); self.store().put("conflicts.json", &db.conflicts);
           let p = db.progress.entry(c.key.clone()).or_insert_with(|| Progress { item: c.item.clone(), episode: c.episode.clone(), duration: c.duration, ..Default::default() }); p.time = time; p.finished = false; p.updated = now_ms(); self.store().put("progress.json", &db.progress); }
-        self.add_place(&c.key, c.server.time, "Another device"); self.add_place(&c.key, c.phone.time, "This phone");
+        self.add_place(&c.key, c.server.time, "Another device"); self.add_place(&c.key, c.phone.time, &dev("This phone"));
         self.bump();
         if play { self.play(&c.item, &c.episode, Some(time)).map(|_| ()) } else { Ok(()) }
     }
@@ -355,7 +355,7 @@ impl Core {
             if gap > 60_000 {
                 match api.progress(&s.item, &s.episode) {
                     Ok(Some(p)) if p.updated > s.synced_updated.max(s.started) + 5000 && (p.time - s.time).abs() > 30. && !p.finished => {
-                        let c = Conflict { key: key(&s.item, &s.episode), item: s.item.clone(), episode: s.episode.clone(), title: s.title.clone(), duration: s.duration, phone: Place { at: s.updated, time: s.time, why: "This phone".into() }, server: Place { at: p.updated, time: p.time, why: "Another device".into() } };
+                        let c = Conflict { key: key(&s.item, &s.episode), item: s.item.clone(), episode: s.episode.clone(), title: s.title.clone(), duration: s.duration, phone: Place { at: s.updated, time: s.time, why: dev(&dev("This phone")) }, server: Place { at: p.updated, time: p.time, why: "Another device".into() } };
                         let mut db = self.db.lock().unwrap(); db.conflicts.insert(c.key.clone(), c); self.store().put("conflicts.json", &db.conflicts); drop(db); self.bump();
                     }
                     Err(ApiErr::Offline(_) | ApiErr::SignedOut) => return,
@@ -375,6 +375,9 @@ impl Core {
     }
 
     // ---- playback --------------------------------------------------------------------------
+    /// Removes a picked file once it has been sent, but only the temporary copy a phone makes. On a computer
+    /// the picked file is the person's own, and must be left exactly where it is.
+    pub fn discard(&self, p: &Path) { if p.starts_with(&self.cache) { let _ = std::fs::remove_file(p); } }
     fn dl_dir(&self, k: &str) -> PathBuf { self.store().dir.join("downloads").join(k) }
     fn file_of(&self, k: &str, t: &Track) -> PathBuf { self.dl_dir(k).join(format!("{}.{}", t.ino, if t.ext.is_empty() { "audio" } else { &t.ext })) }
     /// Starts a book or episode where it was left, or at a given time.
@@ -398,7 +401,7 @@ impl Core {
             None => {
                 let server = if self.is_online() || !have { self.api().and_then(|a| a.progress(id, ep)).ok().flatten() } else { None };
                 let best = match (local, server) {
-                    (Some(l), Some(s)) => { if s.updated > l.updated && (s.time - l.time).abs() > 5. { if l.time > 5. { self.add_place(&k, l.time, "This phone"); } Some(s) } else { Some(l) } }
+                    (Some(l), Some(s)) => { if s.updated > l.updated && (s.time - l.time).abs() > 5. { if l.time > 5. { self.add_place(&k, l.time, &dev("This phone")); } Some(s) } else { Some(l) } }
                     (l, s) => l.or(s),
                 };
                 if let Some(p) = best { if !p.finished { start = p.time; if self.settings().auto_rewind && now_ms() - p.updated > 3600_000 { start = (start - 10.).max(0.) } } }
@@ -415,11 +418,11 @@ impl Core {
         let chapter = chapter_at(&chapters, start);
         let session = Session { id: uuid(), library: item.library.clone(), item: id.into(), book: item.book_id.clone(), episode: ep.into(), title: title.clone(), author: author.clone(), duration, start_time: start, time: start, listened: 0., started: t, updated: t, synced_updated: t };
         let i = Instant::now();
-        *self.now.lock().unwrap() = Some(Now { item: Arc::new(item), episode: ep.into(), key: k.clone(), title, author, chapters, duration, local: have, session, sleep: Sleep::Off, sleep_total: 0., undo: None, last: i, saved: i, synced: i, paused_at: None, was_playing: true, chapter, night: vec![Place { at: t, time: start, why: "You pressed play".into() }], touched: Place { at: t, time: start, why: "You last touched the phone".into() }, failures: 0 });
+        *self.now.lock().unwrap() = Some(Now { item: Arc::new(item), episode: ep.into(), key: k.clone(), title, author, chapters, duration, local: have, session, sleep: Sleep::Off, sleep_total: 0., undo: None, last: i, saved: i, synced: i, paused_at: None, was_playing: true, chapter, night: vec![Place { at: t, time: start, why: "You pressed play".into() }], touched: Place { at: t, time: start, why: dev(&dev("You last touched the phone")) }, failures: 0 });
         self.root.put("last.json", &(id, ep));
         self.engine.send(Cmd::Speed(speed));
         self.engine.send(Cmd::Load { api, srcs, at: start, play: true });
-        self.add_place(&k, start, "This phone");
+        self.add_place(&k, start, &dev("This phone"));
         self.bump(); self.notify();
         Ok(Play::Started)
     }
@@ -448,7 +451,7 @@ impl Core {
             n.night = vec![];
         }
         n.night.push(Place { at: t, time: st.pos, why: "You pressed play".into() });
-        n.touched = Place { at: t, time: st.pos, why: "You last touched the phone".into() };
+        n.touched = Place { at: t, time: st.pos, why: dev(&dev("You last touched the phone")) };
         n.paused_at = None; n.last = Instant::now(); n.was_playing = true;
         drop(g);
         self.engine.send(Cmd::Play);
@@ -476,7 +479,7 @@ impl Core {
     pub fn next_chapter(&self) { let s = self.snapshot(); if s.chapter + 1 < s.chapters.len() { self.chapter(s.chapter + 1) } }
     pub fn prev_chapter(&self) { let s = self.snapshot(); let c = s.chapters.get(s.chapter).map_or(0., |c| c.start); if s.pos - c > 4. || s.chapter == 0 { self.chapter(s.chapter) } else { self.chapter(s.chapter - 1) } }
     /// Notes that someone is awake and using the phone.
-    pub fn touch(&self) { let pos = self.engine.status().pos; if let Some(n) = self.now.lock().unwrap().as_mut() { n.touched = Place { at: now_ms(), time: pos, why: "You last touched the phone".into() } } }
+    pub fn touch(&self) { let pos = self.engine.status().pos; if let Some(n) = self.now.lock().unwrap().as_mut() { n.touched = Place { at: now_ms(), time: pos, why: dev(&dev("You last touched the phone")) } } }
     pub fn set_sleep(&self, s: Sleep) {
         self.engine.send(Cmd::Fade(1.));
         if let Some(n) = self.now.lock().unwrap().as_mut() { n.sleep = s; n.sleep_total = if let Sleep::At(x) = s { x } else { 0. } }
@@ -571,7 +574,7 @@ impl Core {
         let st = self.store();
         st.put("outbox.json", &db.outbox); st.put("progress.json", &db.progress);
         drop(db);
-        if place { self.add_place(&k, s.time, "This phone") }
+        if place { self.add_place(&k, s.time, &dev("This phone")) }
     }
 
     // ---- downloads -------------------------------------------------------------------------
@@ -629,7 +632,7 @@ impl Core {
         let item = match self.cached_item(&d.item) { Some(i) => i, None => self.item(&d.item)? };
         let tracks = match item.episodes.iter().find(|e| e.id == d.episode) { Some(e) => vec![e.track.clone()], None => item.tracks.clone() };
         let dir = self.dl_dir(&d.key);
-        let io = |e: std::io::Error| ApiErr::Bad(if e.raw_os_error() == Some(28) { "Your phone is out of storage. Free some space, then try again.".into() } else { format!("Couldn't save the download ({e}).") });
+        let io = |e: std::io::Error| ApiErr::Bad(if e.kind() == std::io::ErrorKind::StorageFull { dev("Your phone is out of storage. Free some space, then try again.") } else { format!("Couldn't save the download ({e}).") });
         std::fs::create_dir_all(&dir).map_err(io)?;
         let mut done: u64 = 0;
         for t in &tracks {

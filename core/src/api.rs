@@ -266,7 +266,7 @@ impl Api {
     pub fn save(&self, path: &str, to: &std::path::Path, seen: &dyn Fn(u64, u64)) -> Res<()> {
         use std::io::{Read, Write};
         let (mut r, _, total) = self.open_range(path, 0, u64::MAX)?;
-        let tmp = to.with_extension("part"); let io = |e: std::io::Error| Err::Bad(if e.raw_os_error() == Some(28) { "Your phone is out of storage. Free some space, then try again.".into() } else { format!("Couldn't save the file ({e}).") });
+        let tmp = to.with_extension("part"); let io = |e: std::io::Error| Err::Bad(if e.kind() == std::io::ErrorKind::StorageFull { crate::util::dev("Your phone is out of storage. Free some space, then try again.") } else { format!("Couldn't save the file ({e}).") });
         let mut f = std::fs::File::create(&tmp).map_err(io)?; let (mut b, mut at) = (vec![0u8; 128 * 1024], 0u64);
         loop { let n = r.read(&mut b).map_err(|e| Err::Offline(e.to_string()))?; if n == 0 { break } f.write_all(&b[..n]).map_err(io)?; at += n as u64; seen(at, total) }
         if total > 0 && at < total { return Err(Err::Offline("cut short".into())) }

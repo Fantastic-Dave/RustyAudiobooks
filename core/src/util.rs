@@ -1,4 +1,3 @@
-use std::io::Read;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -8,6 +7,11 @@ pub static CLOCK_SKEW_MS: AtomicI64 = AtomicI64::new(0);
 /// Local time zone offset, set by the platform layer.
 pub static TZ_OFFSET_SECS: AtomicI64 = AtomicI64::new(0);
 
+/// True when running on a computer rather than a phone.
+pub static PC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Words written for a phone, put right for a computer.
+pub fn dev(s: &str) -> String { if PC.load(Ordering::Relaxed) { s.replace("phone", "computer").replace("Android", "The computer") } else { s.into() } }
+
 pub fn local_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -16,10 +20,9 @@ pub fn now_ms() -> i64 {
     local_ms() + CLOCK_SKEW_MS.load(Ordering::Relaxed)
 }
 pub fn uuid() -> String {
+    // Single sign-on's secrets come from here too, so it must be the system's own strong randomness.
     let mut b = [0u8; 16];
-    if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_err() {
-        b.copy_from_slice(&(local_ms() as u128 * 0x9E37_79B9_7F4A_7C15).to_le_bytes());
-    }
+    getrandom::fill(&mut b).expect("the system has no random numbers");
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();

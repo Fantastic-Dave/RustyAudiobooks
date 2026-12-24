@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RustyAudiobooks
+GenericName=Audiobook player
+Comment=Listen to your Audiobookshelf library
+Exec=rustyaudiobooks %u
+Icon=rustyaudiobooks
+Categories=AudioVideo;Audio;Player;
+Keywords=audiobook;podcast;audiobookshelf;
+StartupWMClass=RustyAudiobooks

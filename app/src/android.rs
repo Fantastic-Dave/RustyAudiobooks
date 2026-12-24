@@ -78,6 +78,7 @@ pub fn share(text: &str) { java(|e, c| { let t = e.new_string(text)?; e.call_sta
 pub fn open_url(u: &str) { on(&SCREEN, |e, c| { let t = e.new_string(u)?; e.call_static_method(c, "openUrl", "(Ljava/lang/String;)V", &[(&t).into()])?; Ok(()) }); }
 pub fn pick(kind: &str, many: bool) { on(&SCREEN, |e, c| { let t = e.new_string(kind)?; e.call_static_method(c, "pick", "(Ljava/lang/String;Z)V", &[(&t).into(), JValue::from(many)])?; Ok(()) }); }
 pub fn keep(path: &str, name: &str) -> bool { on(&SCREEN, |e, c| { let (p, n) = (e.new_string(path)?, e.new_string(name)?); e.call_static_method(c, "keep", "(Ljava/lang/String;Ljava/lang/String;)Z", &[(&p).into(), (&n).into()])?.z() }).unwrap_or(false) }
+pub fn leave() { on(&SCREEN, |e, c| { e.call_static_method(c, "leave", "()V", &[])?; Ok(()) }); }
 /// Hands a downloaded update to Android, which checks it is signed by the same people and asks before installing.
 pub fn install(path: &str) { on(&SCREEN, |e, c| { let t = e.new_string(path)?; e.call_static_method(c, "install", "(Ljava/lang/String;)V", &[(&t).into()])?; Ok(()) }); }
 #[unsafe(no_mangle)]

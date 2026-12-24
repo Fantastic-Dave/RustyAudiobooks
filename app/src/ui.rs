@@ -12,15 +12,15 @@ use std::time::{Duration, Instant};
 mod pages;
 #[path = "reader.rs"]
 mod reader;
-const COVERS: usize = 60;
-const WAITING: usize = 24;
+/// Covers kept in memory, and asked for at once. A computer shows many more at a time than a phone.
+fn most() -> (usize, usize) { if util::PC.load(std::sync::atomic::Ordering::Relaxed) { (360, 150) } else { (60, 24) } }
 const TINTS: [u32; 8] = [0x2a3fc0, 0x0e6b6b, 0x8e1230, 0x4b3a78, 0x96532f, 0x1f4d36, 0x17375e, 0x7a2f6b];
 const REGIONS: [(&str, &str); 10] = [("us", "US"), ("uk", "UK"), ("ca", "Canada"), ("au", "Australia"), ("de", "Germany"), ("fr", "France"), ("es", "Spain"), ("it", "Italy"), ("in", "India"), ("jp", "Japan")];
 const SORTS: [&str; 7] = ["Title", "Author", "Recently added", "Recently played", "Length", "Year", "Progress"];
 
 pub struct Ui {
     pub win: Main, core: Arc<Core>, stack: Vec<Screen>, covers: HashMap<String, (Image, u64)>, asked: HashSet<String>, clock: u64, rev: u64, timer: Timer, toast: Timer,
-    grid: Rc<VecModel<Row3>>, books: Rc<VecModel<Book>>, going: Rc<VecModel<Book>>, results: Rc<VecModel<Book>>, group: Rc<VecModel<Book>>, dls: Rc<VecModel<Book>>, shelves: Vec<Rc<VecModel<Book>>>, found: Rc<VecModel<Found>>, edge: Rc<VecModel<Seg>>,
+    books: Rc<VecModel<Book>>, going: Rc<VecModel<Book>>, results: Rc<VecModel<Book>>, group: Rc<VecModel<Book>>, dls: Rc<VecModel<Book>>, shelves: Vec<Rc<VecModel<Book>>>, found: Rc<VecModel<Found>>, edge: Rc<VecModel<Seg>>,
     item: Option<Item>, group_id: String, groups: Vec<api::Group>, matches: Vec<Match>, chosen: usize, trail: Vec<(bool, String)>, on: BTreeMap<&'static str, bool>, chapters: Vec<model::Chapter>, region: String, clash: Option<Conflict>, clash_i: usize, night: Option<Night>, stop: usize, filter: usize, edge_key: (String, usize, usize), shown_now: (String, i64), last_refresh: Option<Instant>,
     pages: Vec<pages::Pg>, picked: Vec<String>, files: Option<Box<dyn FnOnce(&mut Ui, Vec<std::path::PathBuf>)>>, choice: Option<Rc<dyn Fn(&mut Ui, &str)>>, confirm: Option<pages::Act>, upload: Option<(Arc<std::sync::atomic::AtomicU64>, u64, Arc<std::sync::atomic::AtomicBool>)>, face: Option<(String, Image)>, srev: u64, polled: Instant, rd: Option<reader::Rd>, rd_job: u64, update: Option<update::Update>, update_pct: Option<Arc<std::sync::atomic::AtomicU32>> }
 thread_local! { static UI: RefCell<Option<Ui>> = const { RefCell::new(None) }; }
@@ -66,8 +66,8 @@ pub fn open(core: Arc<Core>) -> Main {
     // Asked for while a list is being laid out, so it must wait its turn.
     app.on_need_cover(|id| { let _ = slint::invoke_from_event_loop(move || { with(|u| u.need(&id)); }); });
     let e = || Rc::new(VecModel::default());
-    let mut u = Ui { win: win.clone_strong(), core, stack: vec![], covers: HashMap::new(), asked: HashSet::new(), clock: 0, rev: 0, timer: Timer::default(), toast: Timer::default(), grid: Rc::new(VecModel::default()), books: e(), going: e(), results: e(), group: e(), dls: e(), shelves: vec![], found: Rc::new(VecModel::default()), edge: Rc::new(VecModel::default()), item: None, group_id: String::new(), groups: vec![], matches: vec![], chosen: 0, trail: vec![], on: BTreeMap::new(), chapters: vec![], region: "uk".into(), clash: None, clash_i: 0, night: None, stop: 0, filter: 0, edge_key: Default::default(), shown_now: Default::default(), last_refresh: None, pages: vec![], picked: vec![], files: None, choice: None, confirm: None, upload: None, face: None, srev: 0, polled: Instant::now(), rd: None, rd_job: 0, update: None, update_pct: None };
-    app.set_grid(ModelRc::from(u.grid.clone())); app.set_books(ModelRc::from(u.books.clone())); app.set_going(ModelRc::from(u.going.clone())); app.set_results(ModelRc::from(u.results.clone())); app.set_group_books(ModelRc::from(u.group.clone())); app.set_downloads(ModelRc::from(u.dls.clone())); app.set_found(ModelRc::from(u.found.clone())); app.set_edge(ModelRc::from(u.edge.clone()));
+    let mut u = Ui { win: win.clone_strong(), core, stack: vec![], covers: HashMap::new(), asked: HashSet::new(), clock: 0, rev: 0, timer: Timer::default(), toast: Timer::default(), books: e(), going: e(), results: e(), group: e(), dls: e(), shelves: vec![], found: Rc::new(VecModel::default()), edge: Rc::new(VecModel::default()), item: None, group_id: String::new(), groups: vec![], matches: vec![], chosen: 0, trail: vec![], on: BTreeMap::new(), chapters: vec![], region: "uk".into(), clash: None, clash_i: 0, night: None, stop: 0, filter: 0, edge_key: Default::default(), shown_now: Default::default(), last_refresh: None, pages: vec![], picked: vec![], files: None, choice: None, confirm: None, upload: None, face: None, srev: 0, polled: Instant::now(), rd: None, rd_job: 0, update: None, update_pct: None };
+    app.set_desktop(util::PC.load(std::sync::atomic::Ordering::Relaxed)); app.set_books(ModelRc::from(u.books.clone())); app.set_going(ModelRc::from(u.going.clone())); app.set_results(ModelRc::from(u.results.clone())); app.set_group_books(ModelRc::from(u.group.clone())); app.set_downloads(ModelRc::from(u.dls.clone())); app.set_found(ModelRc::from(u.found.clone())); app.set_edge(ModelRc::from(u.edge.clone()));
     if u.core.account().is_some() { u.go(Screen::Home) } else { u.go(Screen::Login) }
     u.settings(); u.tick();
     UI.with(|x| *x.borrow_mut() = Some(u));
@@ -94,9 +94,15 @@ pub fn set_visible(on: bool) {
 }
 /// Android didn't install the update. Nothing to say when the person was the one who said no.
 pub fn install_failed(why: String) { with(|u| { u.update_pct = None; u.show_update(); if !why.is_empty() { u.toast(format!("The update wasn't installed: {why}")) } }); }
+const UPDATE: &str = if cfg!(windows) { "RustyAudiobooks-Setup.exe" } else if cfg!(target_os = "android") { "update.apk" } else { "RustyAudiobooks-update" };
+const KEYS: &str = "Space: play or pause\nLeft, Right: skip back or forward\nShift with Left, Right: previous or next chapter\nUp, Down: volume\n< and >: slower or faster\nB: bookmark\nP: open the player\nCtrl+F or /: search\nF5: refresh the library\nEsc: go back";
+/// A key pressed on a computer. False when it means nothing here, so it can go to whatever has the focus.
+pub fn key(k: &str, ctrl: bool, shift: bool) -> bool { with(|u| u.key(k, ctrl, shift)).unwrap_or(false) }
+/// Shows a short message.
+pub fn say(t: String) { with(|u| u.toast(t)); }
 pub fn low_memory() { with(|u| u.drop_covers(8)); }
-/// The Back gesture. False means leave the app.
-pub fn back() -> bool { with(|u| u.back()).unwrap_or(false) }
+/// The Back gesture. With nowhere left to go back to, a phone asks before closing the app.
+pub fn back() -> bool { with(|u| if !u.back() && !u.app().get_desktop() { u.ask_close() }); true }
 
 impl Ui {
     fn app(&self) -> App<'_> { self.win.global::<App>() }
@@ -106,7 +112,7 @@ impl Ui {
 
     // ---- moving around ---------------------------------------------------------------------
     fn go(&mut self, sc: Screen) {
-        let a = self.app(); a.set_error("".into()); a.set_sheet(Sheet::None);
+        let a = self.app(); a.set_typing(false); a.set_error("".into()); a.set_sheet(Sheet::None);
         let tab = [Screen::Home, Screen::Library, Screen::Downloads, Screen::More].iter().position(|t| *t == sc);
         if let Some(i) = tab { a.set_tab(i as i32); self.stack.clear(); self.trail.clear(); self.pages.clear(); self.close_book() }
         if self.stack.last() != Some(&sc) { self.stack.push(sc); match sc { Screen::Book => self.trail.push((true, self.item.as_ref().map(|i| i.lite.id.clone()).unwrap_or_default())), Screen::Group => self.trail.push((false, self.group_id.clone())), _ => () } }
@@ -160,7 +166,27 @@ impl Ui {
     fn get_update(&mut self) {
         let Some(up) = self.update.clone().filter(|_| self.update_pct.is_none()) else { return };
         let p = Arc::new(std::sync::atomic::AtomicU32::new(0)); self.update_pct = Some(p.clone()); self.show_update();
-        job(&self.core, move |c| { let f = c.cache.join("update.apk"); update::fetch(&up, &f, &p).map(|_| f) }, |u, r| match r { Ok(f) => { u.keep_place(); u.core.flush_soon(); crate::install(&f.to_string_lossy()) } Err(e) => { u.update_pct = None; u.show_update(); u.toast(e) } });
+        job(&self.core, move |c| { let f = c.cache.join(UPDATE); update::fetch(&up, &f, &p).map(|_| f) }, |u, r| match r { Ok(f) => { u.keep_place(); u.core.flush_soon(); crate::install(&f.to_string_lossy()) } Err(e) => { u.update_pct = None; u.show_update(); u.toast(e) } });
+    }
+
+    fn list_chapters(&self, n: &rustyaudiobooks_core::core::Snapshot) { let a = self.app(); a.set_now_chapter_ix(n.chapter as i32); a.set_now_chapters(model(n.chapters.iter().enumerate().map(|(i, c)| row(i.to_string(), &c.title, "", util::human((c.end - c.start) / n.speed), i == n.chapter)).collect())); }
+    fn ask_close(&self) { let n = self.core.snapshot(); self.ask("Close RustyAudiobooks?", if n.playing { "Your book carries on playing. Pause it first if you want it to stop." } else { "Your place is saved." }, "Close", "leave", "", false) }
+    fn key(&mut self, k: &str, ctrl: bool, shift: bool) -> bool {
+        let a = self.app(); let sc = self.stack.last().copied();
+        if a.get_screen() == Screen::Login { return k == "Escape" && a.get_can_cancel() && self.back() }
+        if k == "Escape" { if a.get_typing() { a.set_typing(false) } return self.back() }
+        if ctrl && k == "f" { self.act("open", "search"); return true }
+        if a.get_typing() || ctrl || a.get_sheet() != Sheet::None { return false }
+        if sc == Some(Screen::Reader) && matches!(k, "ArrowLeft" | "ArrowRight" | "PageUp" | "PageDown" | "Space") { let on = !matches!(k, "ArrowLeft" | "PageUp") && !(k == "Space" && shift); a.set_r_turn(a.get_r_turn() + if on { 1 } else { -1 }); a.set_r_way(on); return true }
+        let v = self.core.settings().volume as f64;
+        match (k, shift) {
+            ("Space", _) => { if a.get_active() { self.act("toggle", "") } else { let c = self.core.clone(); std::thread::spawn(move || c.play_last()); } }
+            ("ArrowLeft", false) => self.act("skip-back", ""), ("ArrowRight", false) => self.act("skip-forward", ""), ("ArrowLeft", true) => self.act("prev", ""), ("ArrowRight", true) => self.act("next", ""),
+            ("ArrowUp", _) => self.num("volume", v + 0.05), ("ArrowDown", _) => self.num("volume", v - 0.05), ("<" | ",", _) => self.num("speed-by", -0.05), (">" | ".", _) => self.num("speed-by", 0.05),
+            ("b", _) if a.get_active() && !a.get_now_podcast() => self.act("bookmark", ""), ("p", _) if a.get_active() => if sc == Some(Screen::Player) { self.back(); } else { self.act("open", "player") },
+            ("/", _) => self.act("open", "search"), ("F5", _) => self.act("refresh", ""), _ => return false
+        }
+        true
     }
 
     // ---- covers ----------------------------------------------------------------------------
@@ -177,7 +203,7 @@ impl Ui {
         let upd = self.lite(id).map_or(0, |l| l.updated);
         let mut q = PICS.q.lock().unwrap(); q.push((id.into(), String::new(), upd, false));
         // Rows that flew past don't need their covers any more; one that comes back asks again.
-        if q.len() > WAITING && let Some(i) = q.iter().position(|x| !x.0.contains('@')) { let old = q.remove(i); self.asked.remove(&old.0); }
+        if q.len() > most().1 && let Some(i) = q.iter().position(|x| !x.0.contains('@')) { let old = q.remove(i); self.asked.remove(&old.0); }
         drop(q); PICS.cv.notify_one();
     }
     fn picture(&mut self, key: String, px: Option<SharedPixelBuffer<Rgb8Pixel>>) {
@@ -199,7 +225,7 @@ impl Ui {
         self.clock += 1;
         self.covers.insert(key.clone(), (img.clone(), self.clock));
         self.spread(&key, Some(img));
-        if self.covers.len() > COVERS { self.drop_covers(COVERS - 12) }
+        let most = most().0; if self.covers.len() > most { self.drop_covers(most * 4 / 5) }
     }
     fn big(&mut self, id: &str, updated: i64) { let k = format!("{id}@big"); if self.asked.insert(k.clone()) { PICS.q.lock().unwrap().push((k, String::new(), updated, true)); PICS.cv.notify_one(); } }
     fn drop_covers(&mut self, keep: usize) {
@@ -210,7 +236,6 @@ impl Ui {
     fn spread(&self, id: &str, img: Option<Image>) {
         let set = |b: &mut Book| { b.loaded = img.is_some(); b.cover = img.clone().unwrap_or_default() };
         for m in [&self.books, &self.going, &self.results, &self.group, &self.dls].into_iter().chain(&self.shelves) { for i in 0..m.row_count() { if let Some(mut b) = m.row_data(i) && b.id == id { set(&mut b); m.set_row_data(i, b) } } }
-        for i in 0..self.grid.row_count() { if let Some(mut r) = self.grid.row_data(i) { let mut hit = false; for b in [&mut r.a, &mut r.b, &mut r.c] { if b.id == id { set(b); hit = true } } if hit { self.grid.set_row_data(i, r) } } }
         let a = self.app(); let mut l = a.get_lead(); if l.id == id { set(&mut l); a.set_lead(l) }
     }
 
@@ -266,7 +291,6 @@ impl Ui {
             let n = rows.len(); let a = self.app();
             a.set_count(s(if n == items.len() { format!("{n} {}", if podcasts { "podcasts" } else if n == 1 { "book" } else { "books" }) } else { format!("{n} of {}", items.len()) }));
             // Refreshing in place keeps the scroll position and avoids rebuilding rows that haven't changed.
-            if st.grid { let g: Vec<Row3> = rows.chunks(3).map(|c| Row3 { a: c[0].clone(), b: c.get(1).cloned().unwrap_or_default(), c: c.get(2).cloned().unwrap_or_default(), n: c.len() as i32 }).collect(); update(&self.grid, g) }
             update(&self.books, rows);
         } else if view >= 6 {
             let want = view == 7;
@@ -368,7 +392,7 @@ impl Ui {
         a.set_chapter(s(if ch.len() > 1 { &c.title } else { &n.title })); a.set_frac((n.pos / n.duration.max(1.)) as f32); a.set_chapter_frac(((n.pos - c.start) / (c.end - c.start).max(1.)) as f32);
         a.set_left_chapter(s(if ch.len() > 1 { format!("{} left in chapter", util::human((c.end - n.pos) / n.speed)) } else { util::clock(n.pos) })); a.set_left_book(s(format!("{} left{}", util::human((n.duration - n.pos) / n.speed), if n.episode.is_empty() { " in book" } else { "" }))); a.set_pos(s(util::clock(n.pos)));
         a.set_speed(s(format!("{}×", n.speed))); a.set_speed_value(n.speed as f32); a.set_play_error(s(&n.error)); a.set_now_podcast(!n.episode.is_empty());
-        a.set_undo(s(n.undo.map_or(String::new(), |t| format!("Return to {}", util::clock(t))))); a.set_saved_ok(n.saved); a.set_saved(s(if n.saved { "Place saved on server" } else if n.online { "Saving your place…" } else { "Place saved on phone" }));
+        a.set_undo(s(n.undo.map_or(String::new(), |t| format!("Return to {}", util::clock(t))))); let here = util::dev("Place saved on phone"); a.set_saved_ok(n.saved); a.set_saved(s(if n.saved { "Place saved on server" } else if n.online { "Saving your place…" } else { here.as_str() }));
         let st = self.core.settings(); a.set_locked(st.locked); a.set_back_label(s(format!("−{}", st.back))); a.set_fwd_label(s(format!("+{}", st.forward)));
         a.set_marked(self.core.bookmarks(&n.item).iter().any(|b| (b.time - n.pos).abs() < 3.));
         let mins = n.sleep.map(|x| (x / 60.).ceil().max(0.) as i64);
@@ -377,7 +401,7 @@ impl Ui {
         let f = n.sleep.map_or(0., |x| (x / 3600.).min(0.9999)); a.set_arc(s(if f > 0.002 { let t = f * std::f64::consts::TAU; format!("M 175 19 A 156 156 0 {} 1 {:.2} {:.2}", (f > 0.5) as i32, 175. + 156. * t.sin(), 175. - 156. * t.cos()) } else { String::new() }));
         if self.stack.last() != Some(&Screen::Player) { return }
         let key = (model::key(&n.item, &n.episode), n.chapter, ch.len());
-        if self.edge_key != key { self.edge.set_vec(segs(ch, n.pos, n.duration)); self.edge_key = key } else if let Some(mut x) = self.edge.row_data(n.chapter) { x.fill = ((n.pos - c.start) / (c.end - c.start).max(0.1)) as f32; self.edge.set_row_data(n.chapter, x) }
+        if self.edge_key != key { self.edge.set_vec(segs(ch, n.pos, n.duration)); self.edge_key = key; if self.app().get_wide() { self.list_chapters(&n) } } else if let Some(mut x) = self.edge.row_data(n.chapter) { x.fill = ((n.pos - c.start) / (c.end - c.start).max(0.1)) as f32; self.edge.set_row_data(n.chapter, x) }
     }
     fn show_night(&mut self) {
         self.night = self.core.night(); let Some(n) = &self.night else { self.back(); return };
@@ -388,7 +412,7 @@ impl Ui {
     fn show_clash(&mut self) {
         if self.clash.is_none() { self.clash = self.core.conflicts().into_iter().next() }
         let Some(c) = &self.clash else { self.back(); return }; let a = self.app();
-        a.set_clash(s(format!("You listened to {} on this phone while it couldn't reach the server, and on another device too. Pick where to carry on.", c.title)));
+        a.set_clash(s(format!("You listened to {} on this {} while it couldn't reach the server, and on another device too. Pick where to carry on.", c.title, util::dev("phone"))));
         a.set_clash_rows(model([&c.phone, &c.server].iter().enumerate().map(|(i, p)| { let mut r = row(i.to_string(), &p.why, util::clock(p.time), util::when(p.at), i == self.clash_i); r.state = (p.time / c.duration.max(1.) * 1000.) as i32; r }).collect()));
         a.set_clash_label(s(format!("Carry on from {}", util::clock(if self.clash_i == 0 { c.phone.time } else { c.server.time }))));
     }
@@ -397,7 +421,7 @@ impl Ui {
     fn show_downloads(&mut self) {
         let v = self.core.downloads(); let mut rows = vec![];
         for d in v.iter().rev() { let l = self.lite(&d.item).unwrap_or(Lite { id: d.item.clone(), ..Default::default() }); let p = self.core.progress(&d.item, &d.episode); let mut b = self.book(&l, &d.episode, p.as_ref(), dl(&Some(d.clone())).2); b.title = s(&d.title); b.sub = s(&d.author); b.downloaded = d.state == DlState::Done; if d.state == DlState::Running { b.progress = (d.done as f64 / d.total.max(1) as f64) as f32 } rows.push(b) }
-        update(&self.dls, rows); let done: u64 = v.iter().map(|d| if d.state == DlState::Done { d.total } else { d.done }).sum(); self.app().set_dl_total(s(if v.is_empty() { String::new() } else { format!("{} on this phone", util::bytes(done)) }));
+        update(&self.dls, rows); let done: u64 = v.iter().map(|d| if d.state == DlState::Done { d.total } else { d.done }).sum(); self.app().set_dl_total(s(if v.is_empty() { String::new() } else { format!("{} on this {}", util::bytes(done), util::dev("phone")) }));
     }
     fn more(&mut self) {
         let a = self.app(); let acc = self.core.account().unwrap_or_default(); a.set_admin(acc.admin);
@@ -412,13 +436,14 @@ impl Ui {
     fn settings(&mut self) {
         let x = self.core.settings(); let look = self.win.global::<T>(); look.set_theme(x.theme.min(2) as i32); look.set_design(if x.design < look.get_looks().row_count() as u32 { x.design as i32 } else { 0 }); let design = look.get_looks().row_data(look.get_design() as usize).map(|k| k.name).unwrap_or_default(); let a = self.app();
         let t = |id: &str, n: &str, d: &str, on: bool| { let mut r = row(id, n, d, "", on); r.state = 1; r }; let v = |id: &str, n: &str, d: &str, val: String| row(id, n, d, val, false);
-        let mut r = vec![v("design", "Design", "Colours, type and layout", design.into()), v("theme", "Day or night", "", ["Same as phone", "Day", "Night"][x.theme.min(2) as usize].into()), v("speed", "Usual speed", "For books you haven't set a speed for", format!("{}×", x.speed)), v("back", "Skip back", "", format!("{} s", x.back)), v("forward", "Skip forward", "", format!("{} s", x.forward)), v("boost", "Volume boost", "For quiet recordings", if x.boost > 1. { format!("{}×", x.boost) } else { "Off".into() }),
+        let mut r = vec![v("design", "Design", "Colours, type and layout", design.into()), v("theme", "Day or night", "", [&util::dev("Same as phone"), "Day", "Night"][x.theme.min(2) as usize].into()), v("speed", "Usual speed", "For books you haven't set a speed for", format!("{}×", x.speed)), v("back", "Skip back", "", format!("{} s", x.back)), v("forward", "Skip forward", "", format!("{} s", x.forward)), v("boost", "Volume boost", "For quiet recordings", if x.boost > 1. { format!("{}×", x.boost) } else { "Off".into() }),
             t("rewind", "Rewind a little after a break", "The longer you've been away, the further back", x.auto_rewind), t("headset", "Pause when headphones disconnect", "", x.stop_on_headset), t("shake", "Shake for 5 more minutes", "While the sleep timer is running", x.shake), t("wifi", "Download on Wi-Fi only", "", x.wifi_only),
             t("updates", "Look for app updates on GitHub", "Off unless you turn it on. Then it looks once a day. GitHub sees your IP address, nothing about your books.", x.updates),
             v("provider", "Match books using", "", provider_name(&x.provider)), v("clear", "Clear saved covers", "They download again as you browse", "Clear".into())];
         if x.updates { let i = r.iter().position(|l| l.id == "updates").map_or(r.len(), |i| i + 1); let now = if self.update_pct.is_some() { "Downloading".into() } else { self.update.as_ref().map_or("Check now".into(), |u| format!("Get {}", u.version)) }; r.insert(i, v("update-now", "App version", "", format!("{}. {now}", env!("CARGO_PKG_VERSION")))) }
         if self.core.root.dir.join("crash.txt").exists() { r.push(v("crash", "Share the last crash report", "Send it to whoever looks after this app", "Share".into())) }
-        a.set_settings(model(r)); a.set_provider(s(provider_name(&x.provider)));
+        if util::PC.load(std::sync::atomic::Ordering::Relaxed) { r.retain(|l| !matches!(l.id.as_str(), "headset" | "shake" | "wifi")); r.push(v("keys", "Keyboard shortcuts", "", "Show".into())) }
+        a.set_volume(x.volume); a.set_settings(model(r)); a.set_provider(s(provider_name(&x.provider)));
     }
 
     // ---- matching --------------------------------------------------------------------------
@@ -437,6 +462,7 @@ impl Ui {
         if self.barred(a) { return }
         let n = self.core.snapshot(); let ch = n.chapters.get(n.chapter).cloned().unwrap_or_default();
         match a {
+            "volume" => { let v = (v as f32).clamp(0., 1.); self.core.edit_settings(|x| x.volume = v); self.app().set_volume(v) }
             "view" => { self.app().set_view(v as i32); self.app().set_library_y(0.); self.library() }
             "seek-frac" => { self.core.seek(v * n.duration); self.app().set_scrub("".into()) }
             "chapter-frac" => self.core.seek(ch.start + v * (ch.end - ch.start)),
@@ -469,7 +495,7 @@ impl Ui {
             "sign-in-again" => { if let Some(x) = core.account() { let a = self.app(); a.set_server(s(&x.server)); a.set_user(s(&x.username)); a.set_insecure(x.insecure); a.set_can_cancel(true); if let Some(h) = x.headers.first() { a.set_header(s(format!("{}: {}", h.0, h.1))) } } self.go(Screen::Login) }
             "add-account" => { let a = self.app(); a.set_server("".into()); a.set_user("".into()); a.set_header("".into()); a.set_can_cancel(true); self.go(Screen::Login) }
             "account" => { if core.account().is_some_and(|a| a.slug() == b) { return } core.switch_account(b); self.item = None; self.drop_covers(0); self.go(Screen::Home); self.refresh(false) }
-            "ask-sign-out" => self.ask("Sign out?", &format!("This removes your downloads from the phone.{}", if core.unsynced() > 0 { " Some listening hasn't reached the server yet and may be lost." } else { "" }), "Sign out", "sign-out", "", true),
+            "ask-sign-out" => self.ask("Sign out?", &format!("This removes your downloads from the {}.{}", util::dev("phone"), if core.unsynced() > 0 { " Some listening hasn't reached the server yet and may be lost." } else { "" }), "Sign out", "sign-out", "", true),
             "sign-out" => { job(&core, |c| c.sign_out(), |u, _| { u.item = None; u.drop_covers(0); if u.core.account().is_some() { u.go(Screen::Home) } else { let a = u.app(); a.set_can_cancel(false); a.set_user("".into()); u.stack.clear(); u.go(Screen::Login) } }) }
             "page" => self.open_page(b), "choice" => self.chosen_row(b), "confirmed" => if let Some(f) = self.confirm.take() { f(self, 0) },
             "sso" => { let a = self.app(); if a.get_busy() { return } if a.get_server().trim().is_empty() { return self.err("Enter your server's address first.") } a.set_error("".into()); a.set_busy(true); let (sv, hd, ins) = (a.get_server().to_string(), a.get_header().to_string(), a.get_insecure()); let h = hd.split_once(':').map(|(k, v)| vec![(k.trim().to_string(), v.trim().to_string())]).unwrap_or_default(); job(&core, move |c| c.sso_begin(&sv, h, ins), |u, r| { u.app().set_busy(false); match r { Ok(url) => crate::open_url(&url), Err(e) => u.err(e) } }) }
@@ -483,10 +509,11 @@ impl Ui {
             "play" => { let (i, e) = b.split_once('|').unwrap_or((b, "")); self.play(i, e, None) }
             "play-toggle" => { let (i, e) = b.split_once('|').unwrap_or((b, "")); let n = core.snapshot(); if n.active && n.item == i && n.episode == e { self.act("toggle", "") } else { self.play(i, e, None) } }
             "play-book" => self.play(&id, "", None), "play-at" => { let (i, e) = if self.stack.last() == Some(&Screen::Places) { self.place_of() } else { (id, String::new()) }; let t: f64 = b.parse().unwrap_or(0.); let n = core.snapshot(); if n.active && n.item == i && n.episode == e { core.seek(t + 0.01); if !n.playing { core.resume() } self.go(Screen::Player) } else { self.play(&i, &e, Some(t)) } }
+            "leave" => crate::leave(),
             "lock" | "unlock" => { core.edit_settings(|x| x.locked = a == "lock"); self.app().set_locked(a == "lock"); }
             "toggle" => { std::thread::spawn(move || core.toggle()); } "skip-back" => core.skip(-(core.settings().back as f64)), "skip-forward" => core.skip(core.settings().forward as f64), "next" => core.next_chapter(), "prev" => core.prev_chapter(), "undo" => { core.undo(); self.edge_key = Default::default() }
             "chapter" => { core.chapter(b.parse().unwrap_or(0)); self.app().set_sheet(Sheet::None) }
-            "chapter-sheet" => { let n = core.snapshot(); if n.chapters.len() < 2 { self.toast("This one has no chapters."); return } self.app().set_now_chapter_ix(n.chapter as i32); self.app().set_now_chapters(model(n.chapters.iter().enumerate().map(|(i, c)| row(i.to_string(), &c.title, "", util::human((c.end - c.start) / n.speed), i == n.chapter)).collect())); self.app().set_sheet(Sheet::Chapters) }
+            "chapter-sheet" => { let n = core.snapshot(); if n.chapters.len() < 2 { self.toast("This one has no chapters."); return } self.list_chapters(&n); self.app().set_sheet(Sheet::Chapters) }
             "bookmark" => if let Some(b) = core.add_bookmark(None) { self.toast(format!("Bookmarked {}.", util::clock(b.time))) },
             "sleep-more" => { let n = core.snapshot(); if n.sleep.is_some() { core.sleep_minutes((n.sleep.unwrap() / 60.).ceil() + 5.) } else { core.sleep_minutes(30.) } } "sleep-less" => { let n = core.snapshot(); if let Some(x) = n.sleep { core.sleep_minutes(((x / 60.).ceil() - 5.).max(5.)) } else { core.sleep_minutes(15.) } } "sleep-chapter" => core.sleep_chapter(), "sleep-off" => core.set_sleep(rustyaudiobooks_core::core::Sleep::Off),
             "pick-stop" => { self.stop = b.parse().unwrap_or(0); self.stops() } "night-play" => if let Some(n) = self.night.clone() && let Some(p) = n.stops.get(self.stop) { core.clear_night(); self.stack.retain(|x| *x != Screen::Morning); self.play(&n.item, &n.episode, Some(p.time)) }, "night-done" => { core.clear_night(); self.back(); }
@@ -531,7 +558,7 @@ impl Ui {
             "design" => { let n = b.parse().unwrap_or(0); core.edit_settings(|x| x.design = n); self.settings() } "mode" => { let n = b.parse().unwrap_or(0); core.edit_settings(|x| x.theme = n); self.settings() }
             "setting" => {
                 fn next<T: PartialEq + Copy>(v: &[T], x: T) -> T { v[(v.iter().position(|y| *y == x).map_or(0, |i| i + 1)) % v.len()] }
-                match b { "updates" => { let on = !core.settings().updates; core.edit_settings(|x| { x.updates = on; x.updates_seen = 0 }); if on { self.look_for_update(true) } else { self.update = None; self.show_update(); let _ = std::fs::remove_file(core.cache.join("update.apk")); } } "update-now" => if self.update.is_some() { self.see_update() } else { self.look_for_update(true) }, "design" => { self.go(Screen::Designs); return } "provider" => { self.providers(); self.app().set_sheet(Sheet::Provider) } "clear" => { let _ = std::fs::remove_dir_all(core.cache.join("covers")); let _ = std::fs::create_dir_all(core.cache.join("covers")); self.drop_covers(0); self.toast("Saved covers cleared.") } "crash" => crate::share(&std::fs::read_to_string(core.root.dir.join("crash.txt")).unwrap_or_default()),
+                match b { "keys" => { self.ask("Keyboard shortcuts", KEYS, "Done", "nothing", "", false); return } "updates" => { let on = !core.settings().updates; core.edit_settings(|x| { x.updates = on; x.updates_seen = 0 }); if on { self.look_for_update(true) } else { self.update = None; self.show_update(); let _ = std::fs::remove_file(core.cache.join(UPDATE)); } } "update-now" => if self.update.is_some() { self.see_update() } else { self.look_for_update(true) }, "design" => { self.go(Screen::Designs); return } "provider" => { self.providers(); self.app().set_sheet(Sheet::Provider) } "clear" => { let _ = std::fs::remove_dir_all(core.cache.join("covers")); let _ = std::fs::create_dir_all(core.cache.join("covers")); self.drop_covers(0); self.toast("Saved covers cleared.") } "crash" => crate::share(&std::fs::read_to_string(core.root.dir.join("crash.txt")).unwrap_or_default()),
                     _ => core.edit_settings(|x| match b { "theme" => x.theme = (x.theme + 1) % 3, "speed" => x.speed = next(&[1., 1.1, 1.2, 1.25, 1.3, 1.4, 1.5, 1.75, 2.], x.speed), "back" => x.back = next(&[10, 15, 30, 60], x.back), "forward" => x.forward = next(&[10, 15, 30, 60], x.forward), "boost" => x.boost = next(&[1., 1.5, 2., 3.], x.boost), "rewind" => x.auto_rewind = !x.auto_rewind, "headset" => x.stop_on_headset = !x.stop_on_headset, "shake" => x.shake = !x.shake, "wifi" => x.wifi_only = !x.wifi_only, _ => () }) }
                 self.settings()
             }

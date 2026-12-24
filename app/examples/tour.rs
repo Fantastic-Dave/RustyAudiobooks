@@ -26,7 +26,7 @@ impl T1 {
     fn typ(&mut self, t: &str) { for c in t.chars() { self.main.window().dispatch_event(WindowEvent::KeyPressed { text: c.to_string().into() }); self.main.window().dispatch_event(WindowEvent::KeyReleased { text: c.to_string().into() }); } self.pump(200) }
 }
 fn main() {
-    let a: Vec<String> = std::env::args().collect(); let out = a[1].clone(); let (w, h, sc) = (a.get(2).map_or(390, |x| x.parse().unwrap()), a.get(3).map_or(844, |x| x.parse().unwrap()), 2u32);
+    let a: Vec<String> = std::env::args().collect(); let out = a[1].clone(); let (w, h, sc) = (a.get(2).map_or(390, |x| x.parse().unwrap()), a.get(3).map_or(844, |x| x.parse().unwrap()), if std::env::var("WIDE").is_ok() { 1u32 } else { 2 }); if std::env::var("WIDE").is_ok() { rustyaudiobooks_core::util::PC.store(true, std::sync::atomic::Ordering::Relaxed) }
     let _ = SINK.set(Box::new(|r, c| Ok(Box::new(Quiet(r as f64 * c as f64)))));
     let win = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer); let q: Q = Default::default();
     slint::platform::set_platform(Box::new(Pf(win.clone(), q.clone(), Instant::now()))).unwrap();
@@ -35,6 +35,8 @@ fn main() {
     let mut t = T1 { w: win, q, main, out, px: (w * sc, h * sc), buf: vec![Rgb8Pixel::default(); (w * sc * h * sc) as usize] };
     fn app(t: &T1) -> App<'_> { t.main.global::<App>() }
     let has = |c: bool, n: &str| println!("{} {n}", if c { "PASS" } else { "FAIL" });
+    if std::env::var("WIDE").is_ok() { return wide(t, core) }
+    if std::env::var("BACK").is_ok() { return going_back(t, core) }
     if std::env::var("LOCK").is_ok() { return lock(t, core) }
     if std::env::var("UPDATES").is_ok() { return updates(t, core) }
     if std::env::var("LOOKS").is_ok() { return looks(t, core) }
@@ -175,4 +177,37 @@ fn lock(mut t: T1, core: Arc<Core>) {
     for (ix, f) in [(0, "k-list-first"), (20, "k-list-mid"), (35, "k-list-last")] {
         { let a = t.main.global::<App>(); a.set_sheet(Sheet::None); a.set_now_chapters(slint::ModelRc::new(slint::VecModel::from((0..36).map(|i| Row { title: slint::format!("Chapter {}", i + 1), right: "21 min".into(), on: i == ix, ..Default::default() }).collect::<Vec<_>>()))); a.set_now_chapter_ix(ix); } t.pump(100);
         t.main.global::<App>().set_sheet(Sheet::Chapters); t.shot(f); }
+}
+
+/// The Windows and Linux layout: keys, mouse, resizing, and every design by day and night.
+fn wide(mut t: T1, core: Arc<Core>) {
+    let has = |c: bool, n: &str| println!("{} {n}", if c { "PASS" } else { "FAIL" }); macro_rules! a { () => { t.main.global::<App>() } }
+    t.shot("w0-login"); core.sign_in("127.0.0.1:13378", "root", "testpass", vec![], false).unwrap(); let b = core.libraries().into_iter().find(|l| !l.podcast).unwrap().id; core.select_library(&b); core.refresh_all().unwrap();
+    let id = |n: &str| core.items().iter().find(|i| i.title.starts_with(n)).map(|i| i.id.clone()).unwrap_or_default(); let (tm, dr, ti) = (id("The Time Machine"), id("Dracula"), id("Treasure")); core.set_place(&dr, "", 420., 1200.); core.set_place(&ti, "", 60., 900.); core.set_place(&tm, "", 820., 1980.);
+    t.act("tab", "home"); t.pump(1200); has(a!().get_wide(), "a big window gets the wide layout"); t.act("play", &format!("{tm}|")); t.pump(1500); if a!().get_screen() == Screen::Player { t.act("back", ""); }
+    let playing = |c: &Core| c.snapshot().playing;
+    if playing(&core) { ui::key("Space", false, false); t.pump(400); } has(!playing(&core), "space pauses"); ui::key("Space", false, false); t.pump(500); has(playing(&core), "space plays"); ui::key("Space", false, false); t.pump(400);
+    let p = core.snapshot().pos; ui::key("ArrowRight", false, false); t.pump(300); let q = core.snapshot().pos; has((q - p - 30.).abs() < 3., "right skips forward"); ui::key("ArrowLeft", false, false); t.pump(300); has((core.snapshot().pos - p).abs() < 3., "left skips back");
+    ui::key("ArrowRight", false, true); t.pump(300); has(core.snapshot().pos > p + 30., "shift and right is the next chapter"); ui::key("ArrowLeft", false, true); t.pump(300); core.seek(820.); t.pump(300);
+    ui::key("ArrowDown", false, false); t.pump(100); has((core.settings().volume - 0.95).abs() < 0.001, "down lowers the volume"); ui::key("ArrowUp", false, false); t.pump(100);
+    ui::key("f", true, false); t.pump(500); has(a!().get_screen() == Screen::Search && a!().get_typing(), "ctrl and F searches, ready to type"); let was = playing(&core); has(!ui::key("Space", false, false) && !ui::key("b", false, false) && playing(&core) == was, "typing isn't taken for shortcuts"); t.typ("tim"); t.shot("w1-search"); has(a!().get_query() == "tim", "typing goes in the search box"); ui::key("Escape", false, false); t.pump(300); has(a!().get_screen() != Screen::Search && !a!().get_typing(), "escape goes back");
+    ui::key("p", false, false); t.pump(500); has(a!().get_screen() == Screen::Player, "P opens the player"); has(a!().get_now_chapters().row_count() > 1, "chapters are beside the cover"); ui::key("p", false, false); t.pump(300); has(a!().get_screen() != Screen::Player, "and closes it");
+    let (w, h) = (t.px.0 as f32, t.px.1 as f32); t.tap(118., 14. + 28.); t.pump(200); has(a!().get_sheet() == Sheet::Library, "the library name opens the list of libraries"); t.shot("w2-libraries"); ui::key("Escape", false, false); t.pump(200);
+    t.act("tab", "home"); t.tap(100., h - 46.); t.pump(400); has(a!().get_screen() == Screen::Player, "the player bar opens the player"); t.act("back", "");
+    let mine = std::env::temp_dir().join("my-own-book.mp3"); std::fs::write(&mine, b"mine").unwrap(); core.discard(&mine); has(mine.exists(), "a picked file is never deleted"); let copy = core.cache.join("copy.mp3"); std::fs::write(&copy, b"x").unwrap(); core.discard(&copy); has(!copy.exists(), "the app's own copy is");
+    t.act("open", "settings"); has(a!().get_settings().iter().all(|r| !matches!(r.id.as_str(), "shake" | "wifi" | "headset") && !r.right.contains("phone")), "settings suit a computer"); t.act("setting", "keys"); t.shot("w3-keys"); ui::key("Escape", false, false);
+    for d in 0..6 { for m in 1..3 { t.act("design", &d.to_string()); t.act("mode", &m.to_string()); let n = format!("x{d}{}", if m == 1 { "a" } else { "b" }); t.act("tab", "home"); t.shot(&format!("{n}-1home")); t.act("tab", "library"); t.shot(&format!("{n}-2library")); t.act("open", "player"); t.shot(&format!("{n}-3player"));
+        if d < 2 { t.act("book", &tm); t.shot(&format!("{n}-4book")); t.act("open", "settings"); t.shot(&format!("{n}-5settings")); t.act("setting", "design"); t.shot(&format!("{n}-6designs")); t.act("open", "bedtime"); t.shot(&format!("{n}-7bedtime")); t.act("tab", "more"); t.shot(&format!("{n}-8more")); t.act("tab", "library"); a!().invoke_num("view".into(), 2.); t.shot(&format!("{n}-9authors")); a!().invoke_num("view".into(), 0.); } } }
+    let _ = w; t.w.set_size(PhysicalSize::new(500, 800)); t.px = (500, 800); t.buf = vec![Rgb8Pixel::default(); 400_000]; t.act("design", "0"); t.act("tab", "home"); t.pump(300); has(!a!().get_wide(), "a narrow window gets the phone layout"); t.shot("w4-narrow");
+}
+
+/// Back goes one step at a time, and asks before closing the app.
+fn going_back(mut t: T1, core: Arc<Core>) {
+    let has = |c: bool, n: &str| println!("{} {n}", if c { "PASS" } else { "FAIL" }); macro_rules! a { () => { t.main.global::<App>() } }
+    core.sign_in("127.0.0.1:13378", "root", "testpass", vec![], false).unwrap(); let b = core.libraries().into_iter().find(|l| !l.podcast).unwrap().id; core.select_library(&b); core.refresh_all().unwrap(); let id = core.items()[0].id.clone();
+    t.act("tab", "home"); t.act("book", &id); let open = |t: &T1| t.main.global::<App>().get_sheet() == Sheet::Confirm; let left = || OPENED.lock().unwrap().iter().any(|x| x == "leave");
+    has(ui::back(), "back is always dealt with"); t.pump(200); has(a!().get_screen() == Screen::Home && !open(&t), "from a book opened on the home screen, back goes home and no further");
+    t.act("tab", "library"); t.act("book", &id); ui::back(); t.pump(200); has(a!().get_screen() == Screen::Library, "from a book opened in the library, back goes to the library"); ui::back(); t.pump(200); has(a!().get_screen() == Screen::Home && !open(&t), "then home");
+    ui::back(); t.pump(200); has(open(&t) && !left(), "then it asks before closing"); t.shot("b1-close"); ui::back(); t.pump(200); has(!open(&t) && !left(), "back again keeps the app open");
+    ui::back(); t.pump(200); let x = a!().get_q_act(); a!().set_sheet(Sheet::None); a!().invoke_act(x, "".into()); t.pump(200); has(left(), "choosing Close closes it");
 }

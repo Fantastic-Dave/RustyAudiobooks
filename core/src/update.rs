@@ -6,6 +6,8 @@ use std::{io::{Read, Write}, path::Path, sync::{OnceLock, atomic::{AtomicU32, Or
 pub const REPO: &str = "Fantastic-Dave/RustyAudiobooks";
 /// Tests point this at a stand-in: (address of the latest release, start of every allowed download address).
 pub static STAND_IN: OnceLock<(String, String)> = OnceLock::new();
+/// The end of the name of the file this system installs.
+pub static FILE: OnceLock<&str> = OnceLock::new();
 fn places() -> (String, String) { STAND_IN.get().cloned().unwrap_or_else(|| (format!("https://api.github.com/repos/{REPO}/releases/latest"), format!("https://github.com/{REPO}/releases/download/"))) }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -24,7 +26,7 @@ pub fn check(have: &str) -> Result<Option<Update>, String> {
 }
 fn parse(v: &Value) -> Option<Update> {
     if v["draft"] == true || v["prerelease"] == true { return None }
-    let a = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(".apk")))?;
+    let a = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(FILE.get().copied().unwrap_or(".apk"))))?;
     let url = a["browser_download_url"].as_str()?.to_string();
     if !url.starts_with(&places().1) { return None }
     Some(Update { version: v["tag_name"].as_str()?.trim_start_matches('v').into(), notes: v["body"].as_str().unwrap_or("").replace('\r', "").trim().into(), url, size: a["size"].as_u64().unwrap_or(0), sha256: a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").to_lowercase() })
