@@ -432,14 +432,13 @@ impl Ui {
 
     // ---- taps ------------------------------------------------------------------------------
     /// While the player is locked, nothing on it may move your place. Play, the sleep timer and headphone buttons still work.
-    fn barred(&self, a: &str) -> bool { self.stack.last() == Some(&Screen::Player) && matches!(a, "seek-frac" | "tap-frac" | "chapter-frac" | "scrub" | "skip-back" | "skip-forward" | "next" | "prev" | "undo" | "chapter-sheet" | "bookmark") && self.core.settings().locked }
+    fn barred(&self, a: &str) -> bool { self.stack.last() == Some(&Screen::Player) && matches!(a, "seek-frac" | "chapter-frac" | "scrub" | "skip-back" | "skip-forward" | "next" | "prev" | "undo" | "chapter-sheet" | "bookmark") && self.core.settings().locked }
     fn num(&mut self, a: &str, v: f64) {
         if self.barred(a) { return }
         let n = self.core.snapshot(); let ch = n.chapters.get(n.chapter).cloned().unwrap_or_default();
         match a {
             "view" => { self.app().set_view(v as i32); self.app().set_library_y(0.); self.library() }
             "seek-frac" => { self.core.seek(v * n.duration); self.app().set_scrub("".into()) }
-            "tap-frac" => { let i = rustyaudiobooks_core::core::chapter_at(&n.chapters, v * n.duration); if n.chapters.len() > 1 { self.core.chapter(i) } else { self.core.seek(v * n.duration) } self.edge_key = Default::default() }
             "chapter-frac" => self.core.seek(ch.start + v * (ch.end - ch.start)),
             "scrub" => { let t = v * n.duration; let i = rustyaudiobooks_core::core::chapter_at(&n.chapters, t); self.app().set_scrub(s(format!("Go to {}\n{}", util::clock(t), n.chapters.get(i).map_or("", |c| &c.title)))) }
             "speed" => self.core.set_speed(v), "speed-by" => self.core.set_speed(n.speed + v), _ => (),
@@ -487,7 +486,7 @@ impl Ui {
             "lock" | "unlock" => { core.edit_settings(|x| x.locked = a == "lock"); self.app().set_locked(a == "lock"); }
             "toggle" => { std::thread::spawn(move || core.toggle()); } "skip-back" => core.skip(-(core.settings().back as f64)), "skip-forward" => core.skip(core.settings().forward as f64), "next" => core.next_chapter(), "prev" => core.prev_chapter(), "undo" => { core.undo(); self.edge_key = Default::default() }
             "chapter" => { core.chapter(b.parse().unwrap_or(0)); self.app().set_sheet(Sheet::None) }
-            "chapter-sheet" => { let n = core.snapshot(); self.app().set_now_chapters(model(n.chapters.iter().enumerate().map(|(i, c)| row(i.to_string(), &c.title, "", util::human((c.end - c.start) / n.speed), i == n.chapter)).collect())); self.app().set_sheet(Sheet::Chapters) }
+            "chapter-sheet" => { let n = core.snapshot(); if n.chapters.len() < 2 { self.toast("This one has no chapters."); return } self.app().set_now_chapter_ix(n.chapter as i32); self.app().set_now_chapters(model(n.chapters.iter().enumerate().map(|(i, c)| row(i.to_string(), &c.title, "", util::human((c.end - c.start) / n.speed), i == n.chapter)).collect())); self.app().set_sheet(Sheet::Chapters) }
             "bookmark" => if let Some(b) = core.add_bookmark(None) { self.toast(format!("Bookmarked {}.", util::clock(b.time))) },
             "sleep-more" => { let n = core.snapshot(); if n.sleep.is_some() { core.sleep_minutes((n.sleep.unwrap() / 60.).ceil() + 5.) } else { core.sleep_minutes(30.) } } "sleep-less" => { let n = core.snapshot(); if let Some(x) = n.sleep { core.sleep_minutes(((x / 60.).ceil() - 5.).max(5.)) } else { core.sleep_minutes(15.) } } "sleep-chapter" => core.sleep_chapter(), "sleep-off" => core.set_sleep(rustyaudiobooks_core::core::Sleep::Off),
             "pick-stop" => { self.stop = b.parse().unwrap_or(0); self.stops() } "night-play" => if let Some(n) = self.night.clone() && let Some(p) = n.stops.get(self.stop) { core.clear_night(); self.stack.retain(|x| *x != Screen::Morning); self.play(&n.item, &n.episode, Some(p.time)) }, "night-done" => { core.clear_night(); self.back(); }

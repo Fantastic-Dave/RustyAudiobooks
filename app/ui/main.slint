@@ -9,7 +9,10 @@ component SheetBox inherits Rectangle {
     in property <length> bottom-inset; property <length> most: root.height * 0.82;
     TouchArea { clicked => { App.sheet = Sheet.none; } } background: #0a0f2499;
     Rectangle { y: root.height - self.height; height: min(root.most, sc.preferred-height + 34px + root.bottom-inset); background: T.ground; border-top-left-radius: T.r-card * 1.5; border-top-right-radius: T.r-card * 1.5; border-width: T.line; border-color: T.edge; clip: true; TouchArea { }
-        Flickable { y: 22px; height: parent.height - 22px; content-height: max(self.height, sc.preferred-height + root.bottom-inset + 12px); content-width: self.width; sc := VerticalLayout { alignment: start; padding-left: 24px; padding-right: 24px; spacing: 6px; @children } } }
+        Flickable { y: 22px; height: parent.height - 22px; content-height: max(self.height, sc.preferred-height + root.bottom-inset + 12px); content-width: self.width;
+            // open the chapter list a few rows above the chapter being played
+            init => { if (App.sheet == Sheet.chapters) { self.content-y = -clamp((App.now-chapter-ix - 2) * 56px + 40px, 0px, max(0px, 58px + App.now-chapters.length * 56px + root.bottom-inset - (root.most - 22px))); } }
+            sc := VerticalLayout { alignment: start; padding-left: 24px; padding-right: 24px; spacing: 6px; @children } } }
 }
 export component Main inherits Window {
     title: "RustyAudiobooks"; default-font-family: T.font; preferred-width: 390px; preferred-height: 844px;

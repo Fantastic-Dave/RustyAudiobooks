@@ -52,7 +52,7 @@ fn main() {
     t.act("open", "edit"); t.shot("13-edit"); t.act("back", ""); t.act("open", "chapters"); t.act("chapters-find", ""); t.pump(1000); t.shot("14-chapters"); t.act("back", "");
     app(&t).set_sheet(Sheet::BookMenu); t.shot("15-menu"); app(&t).set_sheet(Sheet::None);
     t.act("play", &format!("{tm}|")); t.pump(2500); has(app(&t).get_playing() && app(&t).get_screen() == Screen::Player, "player opens"); t.shot("16-player");
-    let p0 = core.snapshot().pos; let (wf, hf) = (w as f32, h as f32); t.tap(wf - 40., 80. + (hf - 330.) * 0.88); let s = core.snapshot(); has((s.pos - p0).abs() > 60. && s.undo.is_some(), "tapping the book edge jumps"); t.shot("17-player-jumped"); t.act("undo", ""); t.pump(400); has((core.snapshot().pos - p0).abs() < 8., "undo");
+    let p0 = core.snapshot().pos; let (wf, hf) = (w as f32, h as f32); t.tap(wf - 40., 80. + (hf - 330.) * 0.88); has((core.snapshot().pos - p0).abs() < 8. && app(&t).get_sheet() == Sheet::Chapters, "tapping the book edge opens the chapter list and stays put"); t.shot("17-chapter-list"); t.act("chapter", "3"); t.pump(300); let s = core.snapshot(); has((s.pos - p0).abs() > 60. && s.undo.is_some() && app(&t).get_sheet() == Sheet::None, "picking a chapter goes there"); t.shot("17-player-jumped"); t.act("undo", ""); t.pump(400); has((core.snapshot().pos - p0).abs() < 8., "undo");
     t.tap(wf / 2., hf - 105.); t.pump(500); has(!core.snapshot().playing, "tapping the big button pauses"); t.tap(wf / 2., hf - 105.); t.pump(500); has(core.snapshot().playing, "and plays");
     app(&t).set_sheet(Sheet::Speed); t.shot("18-speed"); app(&t).set_sheet(Sheet::None); t.act("chapter-sheet", ""); t.shot("19-chapter-sheet"); app(&t).set_sheet(Sheet::None);
     t.act("open", "bedtime"); t.act("sleep-more", ""); t.shot("20-bedtime"); core.sleep_minutes(0.03); t.pump(3500); has(!core.snapshot().playing, "sleep timer stops it"); t.act("back", ""); t.act("back", ""); t.act("tab", "home"); t.shot("21-home-morning"); has(app(&t).get_has_night(), "morning card"); t.act("open", "morning"); t.shot("22-morning"); t.act("back", "");
@@ -170,4 +170,9 @@ fn lock(mut t: T1, core: Arc<Core>) {
     }
     t.act("design", "0"); t.pump(200); let mut y = 0.; let k: Vec<Seg> = (0..36).map(|i| { let e = [0.6, 1., 1.1, 1.2, 0.8, 0.7, 1.3][i % 7] / 33.; let s = Seg { y, h: if i > 33 { 0.004 } else { e }, label: (i + 1).to_string().as_str().into(), state: if i < 4 { 2 } else { (i == 4) as i32 }, fill: 0.2 }; y += s.h; s }).collect();
     t.main.global::<App>().set_edge(slint::ModelRc::new(slint::VecModel::from(k))); t.shot("k-many");
+    let slide = |t: &mut T1, by: f32| { press(t, w - 40., 200., true); for i in 1..=6 { t.main.window().dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(w - 40., 200. + by * i as f32 / 6.) }); t.pump(20); } press(t, w - 40., 200. + by, false); t.pump(300); };
+    let p = core.snapshot().pos; slide(&mut t, 15.); has((core.snapshot().pos - p).abs() < 3., "a small slip of the finger doesn't move your place"); t.main.global::<App>().set_sheet(Sheet::None); t.pump(100); slide(&mut t, 160.); has((core.snapshot().pos - p).abs() > 60., "a real slide still does");
+    for (ix, f) in [(0, "k-list-first"), (20, "k-list-mid"), (35, "k-list-last")] {
+        { let a = t.main.global::<App>(); a.set_sheet(Sheet::None); a.set_now_chapters(slint::ModelRc::new(slint::VecModel::from((0..36).map(|i| Row { title: slint::format!("Chapter {}", i + 1), right: "21 min".into(), on: i == ix, ..Default::default() }).collect::<Vec<_>>()))); a.set_now_chapter_ix(ix); } t.pump(100);
+        t.main.global::<App>().set_sheet(Sheet::Chapters); t.shot(f); }
 }
