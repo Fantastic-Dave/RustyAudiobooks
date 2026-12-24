@@ -1,0 +1,52 @@
+import { Screen, Sheet, Book, Row3, Shelf, Seg, Row, Diff, Found, Bar, Line, Para } from "theme.slint";
+/// Everything the screens show, filled in by Rust. Taps go back through `act`.
+export global App {
+    in-out property <Screen> screen: Screen.splash;
+    in-out property <Sheet> sheet: Sheet.none;
+    in-out property <string> toast;
+    in-out property <bool> busy;
+    in-out property <string> error;
+    in-out property <bool> online: true;
+    in-out property <bool> signed-out;
+    in-out property <int> tab;
+    callback act(string, string);
+    callback num(string, float);
+    callback need-cover(string);
+    // general pages
+    in-out property <string> page-title; in-out property <[Line]> page-lines; in-out property <bool> page-loading; in-out property <string> page-error; in-out property <length> page-y; in-out property <string> choice-title; in-out property <[Row]> choices;
+    callback page-tap(string, int); callback page-edit(string, string);
+    // choosing several books
+    in-out property <bool> choosing; in-out property <string> chosen-count;
+    // ebook reader
+    in-out property <string> r-title; in-out property <string> r-place; in-out property <[Para]> r-text; in-out property <length> r-y; in-out property <length> r-x; in-out property <length> r-view; in-out property <length> r-end; in-out property <bool> r-paged; in-out property <image> r-page; in-out property <float> r-ratio: 1.4; in-out property <bool> r-zoom; in-out property <bool> r-busy; in-out property <bool> r-bars: true; in-out property <int> r-size: 18; in-out property <bool> r-serif: true; in-out property <string> r-next; in-out property <string> r-prev; in-out property <[Row]> r-toc; in-out property <float> r-frac;
+    callback para-y(int, length);
+    in-out property <string> read-label; in-out property <bool> has-audio: true; in-out property <bool> is-author; in-out property <string> author-note; in-out property <bool> can-upload; in-out property <bool> sso; in-out property <string> sso-label;
+    // sign in
+    in-out property <string> server; in-out property <string> user; in-out property <string> pass; in-out property <string> header; in-out property <bool> insecure; in-out property <bool> advanced; in-out property <bool> can-cancel;
+    // home
+    in-out property <Book> lead; in-out property <bool> has-lead; in-out property <[Seg]> lead-edge; in-out property <[Book]> going; in-out property <[Shelf]> shelves; in-out property <bool> has-conflict; in-out property <string> conflict-text; in-out property <bool> has-night; in-out property <string> night-text; in-out property <bool> refreshing; in-out property <string> update-title; in-out property <string> update-text;
+    // library
+    in-out property <string> library-name; in-out property <[Row]> libraries; in-out property <bool> podcasts; in-out property <int> view; in-out property <bool> as-grid: true; in-out property <[Row3]> grid; in-out property <[Book]> books; in-out property <[Row]> groups; in-out property <string> count; in-out property <string> filter-name; in-out property <[Row]> filters; in-out property <[Row]> sorts; in-out property <bool> sort-desc; in-out property <length> library-y; in-out property <length> home-y;
+    // group
+    in-out property <string> group-title; in-out property <string> group-sub; in-out property <[Book]> group-books; in-out property <bool> group-editable;
+    // search
+    in-out property <string> query; in-out property <[Book]> results; in-out property <[Row]> group-results;
+    // book
+    in-out property <Book> book; in-out property <string> play-label; in-out property <[Row]> versions; in-out property <[Row]> chapters; in-out property <[Row]> episodes; in-out property <[Row]> facts; in-out property <string> about; in-out property <bool> about-open; in-out property <int> dl-state; in-out property <float> dl-frac; in-out property <string> dl-text; in-out property <bool> is-podcast; in-out property <bool> can-edit; in-out property <bool> can-download; in-out property <bool> has-places; in-out property <[Row]> bookmarks;
+    // player
+    in-out property <bool> active; in-out property <bool> playing; in-out property <bool> buffering; in-out property <Book> now; in-out property <string> chapter; in-out property <string> left-chapter; in-out property <string> left-book; in-out property <string> pos; in-out property <float> frac; in-out property <float> chapter-frac; in-out property <[Seg]> edge; in-out property <string> undo; in-out property <string> saved; in-out property <bool> saved-ok; in-out property <string> speed; in-out property <float> speed-value: 1; in-out property <string> play-error; in-out property <string> sleep-text; in-out property <string> scrub; in-out property <string> back-label: "−30"; in-out property <string> fwd-label: "+30"; in-out property <[Row]> now-chapters; in-out property <bool> now-podcast; in-out property <bool> marked; in-out property <color> now-color: #5b6163;
+    // bedtime
+    in-out property <string> dial; in-out property <string> sleep-num; in-out property <string> sleep-unit; in-out property <string> arc; in-out property <bool> sleep-on; in-out property <string> chapter-stop;
+    // morning, conflict, places
+    in-out property <string> night-title; in-out property <[Row]> stops; in-out property <string> stop-label; in-out property <string> clash; in-out property <[Row]> clash-rows; in-out property <string> clash-label; in-out property <[Row]> places;
+    // match
+    in-out property <string> m-title; in-out property <string> m-author; in-out property <string> provider; in-out property <[Row]> providers; in-out property <[Found]> found; in-out property <bool> searched; in-out property <[Diff]> diffs; in-out property <Found> picked; in-out property <bool> write-tags; in-out property <string> length-note;
+    // edit
+    in-out property <string> e-title; in-out property <string> e-subtitle; in-out property <string> e-author; in-out property <string> e-narrator; in-out property <string> e-series; in-out property <string> e-year; in-out property <string> e-publisher; in-out property <string> e-genres; in-out property <string> e-tags; in-out property <string> e-language; in-out property <string> e-asin; in-out property <string> e-isbn; in-out property <string> e-about;
+    // chapter lookup
+    in-out property <string> c-asin; in-out property <[Row]> c-regions; in-out property <[Row]> c-found; in-out property <string> c-note;
+    // downloads, stats, settings
+    in-out property <[Book]> downloads; in-out property <string> dl-total; in-out property <[Row]> accounts; in-out property <string> account; in-out property <string> version; in-out property <[Bar]> week; in-out property <string> st-today; in-out property <string> st-week; in-out property <string> st-total; in-out property <string> st-books; in-out property <[Row]> sessions; in-out property <[Row]> settings; in-out property <int> unmatched; in-out property <bool> admin;
+    // confirm sheet
+    in-out property <string> q-title; in-out property <string> q-text; in-out property <string> q-yes; in-out property <string> q-act; in-out property <string> q-arg; in-out property <bool> q-danger; in-out property <[Row]> add-rows; in-out property <string> new-name; in-out property <bool> new-playlist: true;
+}

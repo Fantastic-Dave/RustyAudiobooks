@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["core", "app"]
+exclude = ["vendor"]
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"
+[profile.dev.package."*"]
+opt-level = 2
+[patch.crates-io]
+i-slint-backend-android-activity = { path = "vendor/slint-android-femtovg" }

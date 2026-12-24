@@ -1,0 +1,85 @@
+import { Palette } from "std-widgets.slint";
+import "../fonts/source-sans-3-400.ttf"; import "../fonts/source-sans-3-600.ttf"; import "../fonts/source-sans-3-700.ttf"; import "../fonts/archivo-400.ttf"; import "../fonts/archivo-600.ttf"; import "../fonts/archivo-700.ttf"; import "../fonts/barlow-semi-condensed-400.ttf"; import "../fonts/barlow-semi-condensed-600.ttf"; import "../fonts/barlow-semi-condensed-700.ttf"; import "../fonts/bricolage-400.ttf"; import "../fonts/bricolage-600.ttf"; import "../fonts/bricolage-700.ttf"; import "../fonts/gabarito-500.ttf"; import "../fonts/gabarito-700.ttf"; import "../fonts/literata-400-normal.ttf"; import "../fonts/literata-400-italic.ttf"; import "../fonts/literata-700-normal.ttf"; import "../fonts/literata-700-italic.ttf";
+/// Every colour a design needs. Each design has one of these for day and one for night.
+export struct Pal { ground: color, card: color, ink: color, sub: color, blue: color, on-blue: color, gold: color, on-gold: color, prog: color, prog-pale: color, on-prog: color, pale: color, green: color, red: color, bar: color, edge: color }
+export struct Look { name: string, about: string, font: string, card: length, field: length, cover: length, pill: length, line: length }
+export global T {
+    in property <int> theme; in property <int> design;
+    out property <bool> dark: theme == 2 || (theme == 0 && Palette.color-scheme == ColorScheme.dark);
+    /// Day then night, for each design in turn.
+    out property <[Pal]> pals: [
+        { ground: #e8ecf5, card: #ffffff, ink: #14205c, sub: #45507f, blue: #2a3fc0, on-blue: #ffffff, gold: #ffb81c, on-gold: #14205c, prog: #ffb81c, prog-pale: #ffe3a0, on-prog: #14205c, pale: #c5cee6, green: #1d7a4c, red: #b3261e, bar: #ffffff, edge: #c5cee6 },
+        { ground: #10152b, card: #1d2546, ink: #e6eafb, sub: #a9b3dc, blue: #8b9bff, on-blue: #10152b, gold: #ffb81c, on-gold: #14205c, prog: #ffb81c, prog-pale: #b48d3a, on-prog: #14205c, pale: #3a4675, green: #6fd3a1, red: #ffa199, bar: #1d2546, edge: #3a4675 },
+        { ground: #ffffff, card: #f0f1f2, ink: #252525, sub: #59616a, blue: #22662a, on-blue: #ffffff, gold: #2f7d33, on-gold: #ffffff, prog: #f2b705, prog-pale: #ffe9a3, on-prog: #252525, pale: #cdd0d1, green: #2a742d, red: #c62828, bar: #dedede, edge: #bdbfbf },
+        { ground: #373838, card: #262626, ink: #e6edf3, sub: #b9bfc5, blue: #7fd184, on-blue: #14301a, gold: #37803a, on-gold: #ffffff, prog: #facc15, prog-pale: #a88f2e, on-prog: #1c1c1c, pale: #5b6163, green: #7fd184, red: #ff9a92, bar: #232323, edge: #4b5559 },
+        { ground: #dde1e3, card: #f2f4f5, ink: #1c2124, sub: #475158, blue: #963610, on-blue: #ffffff, gold: #a63c12, on-gold: #ffffff, prog: #e8891a, prog-pale: #f3c78f, on-prog: #1c2124, pale: #b4bdc2, green: #17603a, red: #a01414, bar: #f2f4f5, edge: #96a1a7 },
+        { ground: #15191c, card: #242a2e, ink: #e8ecee, sub: #aab4ba, blue: #ff9f78, on-blue: #2a0f04, gold: #b8461a, on-gold: #ffffff, prog: #ffab2e, prog-pale: #a8752c, on-prog: #1c1305, pale: #414b51, green: #7dcf9b, red: #ff9d90, bar: #1d2225, edge: #414b51 },
+        { ground: #ffffff, card: #ffffff, ink: #000000, sub: #4a4a4a, blue: #000000, on-blue: #ffffff, gold: #000000, on-gold: #ffffff, prog: #000000, prog-pale: #6b6b6b, on-prog: #ffffff, pale: #d9d9d9, green: #000000, red: #b00020, bar: #ffffff, edge: #000000 },
+        { ground: #000000, card: #000000, ink: #ffffff, sub: #b8b8b8, blue: #ffffff, on-blue: #000000, gold: #ffffff, on-gold: #000000, prog: #ffffff, prog-pale: #9a9a9a, on-prog: #000000, pale: #303030, green: #ffffff, red: #ff8a8a, bar: #000000, edge: #6a6a6a },
+        { ground: #ffe9dd, card: #fff8f3, ink: #3a2358, sub: #664a82, blue: #6a3fb0, on-blue: #ffffff, gold: #ff9a6b, on-gold: #3a2358, prog: #ff9a6b, prog-pale: #ffd3bd, on-prog: #3a2358, pale: #ecd0ca, green: #24664f, red: #a8243a, bar: #fff8f3, edge: #ecd0ca },
+        { ground: #1d1230, card: #2c1c47, ink: #f0e6ff, sub: #c3b0e6, blue: #b99cff, on-blue: #1d1230, gold: #ffb48f, on-gold: #3a2358, prog: #ffb48f, prog-pale: #c08a86, on-prog: #2a1743, pale: #47346a, green: #8fd9b6, red: #ff9fa6, bar: #2c1c47, edge: #47346a },
+        { ground: #dfeada, card: #f6faf2, ink: #16301f, sub: #48604c, blue: #1f6b45, on-blue: #ffffff, gold: #7d2e5d, on-gold: #ffffff, prog: #7d2e5d, prog-pale: #97547a, on-prog: #ffffff, pale: #bfd0b8, green: #1f6b45, red: #a5261b, bar: #f6faf2, edge: #bfd0b8 },
+        { ground: #0e1a13, card: #1a2a20, ink: #e4efe0, sub: #a9bfab, blue: #8fcf9f, on-blue: #0e1a13, gold: #f0cf5a, on-gold: #1f2a10, prog: #f0cf5a, prog-pale: #a8973f, on-prog: #1f2a10, pale: #33493a, green: #8fcf9f, red: #ff9e8f, bar: #1a2a20, edge: #33493a }
+    ];
+    // card, field, cover: corner sizes. pill: the most a button's corners may be rounded. line: outline around cards.
+    out property <[Look]> looks: [
+        { name: "Original", about: "Soft blues and gold, rounded", font: "Bricolage Grotesque", card: 18px, field: 12px, cover: 10px, pill: 99px, line: 0px },
+        { name: "Classic", about: "Wooden shelves, like the official app", font: "Source Sans 3", card: 6px, field: 6px, cover: 2px, pill: 6px, line: 0px },
+        { name: "Rusty", about: "Oxide on steel, tight corners", font: "Barlow Semi Condensed", card: 4px, field: 4px, cover: 3px, pill: 4px, line: 0px },
+        { name: "Ink", about: "Pure black and white, square", font: "Archivo", card: 0px, field: 0px, cover: 0px, pill: 0px, line: 2px },
+        { name: "Dusk", about: "Peach by day, plum by night, very round", font: "Gabarito", card: 28px, field: 20px, cover: 18px, pill: 99px, line: 0px },
+        { name: "Botanic", about: "Leaf greens and plum, bookish type", font: "Literata", card: 12px, field: 10px, cover: 6px, pill: 14px, line: 0px },
+    ];
+    out property <Pal> p: pals[design * 2 + (dark ? 1 : 0)]; out property <Look> look: looks[design];
+    /// The Classic design also changes the layout: shelves, a bar at the top and a centred player.
+    out property <bool> classic: design == 1;
+    out property <color> ground: p.ground;
+    out property <color> card: p.card;
+    out property <color> ink: p.ink;
+    out property <color> sub: p.sub;
+    out property <color> blue: p.blue;
+    out property <color> on-blue: p.on-blue;
+    out property <color> gold: p.gold;
+    out property <color> on-gold: p.on-gold;
+    out property <color> prog: p.prog;
+    out property <color> prog-pale: p.prog-pale;
+    out property <color> on-prog: p.on-prog;
+    out property <color> pale: p.pale;
+    out property <color> green: p.green;
+    out property <color> red: p.red;
+    out property <color> bar: p.bar;
+    out property <color> edge: p.edge;
+    out property <color> veil: #00000099;
+    out property <string> font: look.font; out property <length> r-card: look.card; out property <length> r-field: look.field; out property <length> r-cover: look.cover; out property <length> r-pill: look.pill; out property <length> line: look.line;
+    // Bedtime and the morning after. Plum and peach, except where the design has its own idea of night.
+    property <int> n: design == 3 ? 2 : design == 1 ? 1 : 0;
+    out property <color> n-ground: [#1d1230, #1b1c1c, #000000][n]; out property <color> n-card: [#2a1b42, #2c2d2d, #161616][n]; out property <color> n-hot: [#3b2759, #3d3f3f, #333333][n]; out property <color> n-track: [#36254f, #3d3f3f, #2b2b2b][n];
+    out property <color> n-ink: [#e6dcfa, #e6edf3, #e6e6e6][n]; out property <color> n-sub: [#c9b8ee, #b9bfc5, #b4b4b4][n]; out property <color> n-glow: [#ffb48f, #7fd184, #ffffff][n];
+    out property <color> m-ground: [#ffc7a8, #dedede, #ffffff][n]; out property <color> m-ink: [#3a2358, #252525, #000000][n]; out property <color> m-item: [#ffb48f, #c4c7c8, #d9d9d9][n];
+    out property <string> night-font: design == 0 || design == 4 ? "Gabarito" : font;
+}
+export global I {
+    out property <image> home: @image-url("icons/home.svg"); out property <image> info: @image-url("icons/info.svg"); out property <image> stack: @image-url("icons/stack.svg"); out property <image> queue: @image-url("icons/queue.svg"); out property <image> palette: @image-url("icons/palette.svg"); out property <image> redo: @image-url("icons/redo.svg"); out property <image> replay: @image-url("icons/replay.svg"); out property <image> first: @image-url("icons/first.svg"); out property <image> last: @image-url("icons/last.svg");
+    out property <image> back: @image-url("icons/back.svg"); out property <image> down: @image-url("icons/down.svg"); out property <image> right: @image-url("icons/right.svg"); out property <image> search: @image-url("icons/search.svg");
+    out property <image> check: @image-url("icons/check.svg"); out property <image> download: @image-url("icons/download.svg"); out property <image> clock: @image-url("icons/clock.svg"); out property <image> grid: @image-url("icons/grid.svg"); out property <image> list: @image-url("icons/list.svg");
+    out property <image> moon: @image-url("icons/moon.svg"); out property <image> bookmark: @image-url("icons/bookmark.svg"); out property <image> undo: @image-url("icons/undo.svg"); out property <image> close: @image-url("icons/close.svg"); out property <image> plus: @image-url("icons/plus.svg"); out property <image> trash: @image-url("icons/trash.svg");
+    out property <image> wand: @image-url("icons/wand.svg"); out property <image> edit: @image-url("icons/edit.svg"); out property <image> tag: @image-url("icons/tag.svg"); out property <image> picture: @image-url("icons/image.svg"); out property <image> flag: @image-url("icons/flag.svg"); out property <image> settings: @image-url("icons/settings.svg"); out property <image> stats: @image-url("icons/stats.svg");
+    out property <image> sort: @image-url("icons/sort.svg"); out property <image> folder: @image-url("icons/folder.svg"); out property <image> user: @image-url("icons/user.svg"); out property <image> sync: @image-url("icons/sync.svg"); out property <image> cloud: @image-url("icons/cloud.svg");
+    out property <image> play: @image-url("icons/play.svg"); out property <image> pause: @image-url("icons/pause.svg"); out property <image> dots: @image-url("icons/dots.svg"); out property <image> books: @image-url("icons/books.svg");
+    out property <image> up: @image-url("icons/up.svg"); out property <image> share: @image-url("icons/share.svg"); out property <image> read: @image-url("icons/read.svg"); out property <image> key: @image-url("icons/key.svg"); out property <image> server: @image-url("icons/server.svg"); out property <image> mail: @image-url("icons/mail.svg"); out property <image> bell: @image-url("icons/bell.svg"); out property <image> rss: @image-url("icons/rss.svg"); out property <image> text: @image-url("icons/text.svg"); out property <image> mic: @image-url("icons/mic.svg");
+}
+export struct Book { id: string, ep: string, title: string, sub: string, meta: string, cover: image, has-cover: bool, loaded: bool, progress: float, finished: bool, downloaded: bool, tint: color, picked: bool, reading: bool }
+export struct Row3 { a: Book, b: Book, c: Book, n: int }
+export struct Shelf { label: string, books: [Book] }
+export struct Seg { y: float, h: float, label: string, state: int, fill: float }
+export struct Row { id: string, title: string, sub: string, right: string, state: int, on: bool }
+export struct Diff { id: string, label: string, old: string, new: string, on: bool }
+export struct Found { title: string, sub: string, meta: string, cover: image, loaded: bool, id: string }
+export struct Bar { label: string, value: float, text: string }
+/// One line of a general-purpose page; Kind says how it looks.
+export enum Kind { nav, action, toggle, tick, head, body, field, secret, area, button, plain, danger, choice, move, picture, bar, note }
+export struct Line { id: string, kind: Kind, title: string, sub: string, right: string, text: string, on: bool, red: bool, icon: image, has-icon: bool, value: float }
+/// A paragraph, heading or picture in an ebook.
+export struct Para { kind: int, level: int, text: styled-text, image: image, w: float, h: float, id: int }
+export enum Screen { page, reader, splash, login, home, library, group, search, book, player, bedtime, morning, conflict, find-match, review, edit, chapters, covers, downloads, more, settings, places, stats, designs }
+export enum Sheet { none, book-menu, speed, chapters, sort, library, add-to, confirm, provider, bookmarks, filter, choices, contents, reading }

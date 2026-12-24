@@ -1,0 +1,18 @@
+[package]
+name = "rustyaudiobooks-core"
+version = "0.3.0"
+edition = "2024"
+license = "GPL-3.0-only"
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json", "gzip"] }
+symphonia = { version = "0.6", default-features = false, features = ["aac", "alac", "flac", "mp3", "isomp4", "ogg", "vorbis", "wav", "pcm", "id3v2", "opt-simd"] }
+symphonia-opus = "0.1"
+sha2 = "0.10"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+hayro = "0.10"
+rar-reader = "0.1"
