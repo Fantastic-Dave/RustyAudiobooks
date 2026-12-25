@@ -58,7 +58,7 @@ On a computer with Android Studio's NDK and the Rust target `aarch64-linux-andro
 
 For Linux run `./package-linux.sh`, and for Windows `./build-windows.sh` followed by `makensis` on `desktop/setup.nsi` (its first lines show how). Both work on Linux.
 
-To publish an update, raise both version numbers in `android/AndroidManifest.xml` and the one in each `Cargo.toml`, then attach the APK, the Windows installer and both Linux files, under the names above, to a GitHub release tagged like `v0.4.0`. The updater looks for those names.
+To publish an update, raise both version numbers in `android/AndroidManifest.xml` and the one in each `Cargo.toml`, then attach the APK, the Windows installer and both Linux files, under the names above, to a GitHub release tagged like `v0.4.1`. The updater looks for those names.
 
 ## Testing without a phone
 

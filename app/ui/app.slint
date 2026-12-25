@@ -10,9 +10,9 @@ export global App {
     in-out property <bool> signed-out;
     in-out property <int> tab;
     // a big window
-    in-out property <bool> wide; in-out property <bool> desktop; in-out property <bool> typing; in-out property <float> volume: 1; in-out property <length> body-w: 390px; in-out property <int> r-turn; in-out property <bool> r-way;
+    in-out property <bool> wide; /** a phone on its side, or a window as shallow as one */ in-out property <bool> low; out property <bool> broad: wide || low; in-out property <length> library-per; in-out property <bool> desktop; in-out property <bool> typing; in-out property <float> volume: 1; in-out property <length> body-w: 390px; in-out property <int> r-turn; in-out property <bool> r-way;
     /// Space either side of lists and text, which are never stretched too wide to read, and of cover grids, which use it all.
-    out property <length> gut: wide ? max(28px, (body-w - 780px) / 2) : 20px; out property <length> side: wide ? 28px : 20px;
+    out property <length> gut: broad ? max(wide ? 28px : 20px, (body-w - 780px) / 2) : 20px; out property <length> side: wide ? 28px : 20px;
     callback act(string, string);
     callback num(string, float);
     callback need-cover(string);

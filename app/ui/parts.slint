@@ -1,0 +1,45 @@
+// The pieces of the player, shared by its upright and sideways layouts.
+import { T, I, Sheet } from "theme.slint";
+import { App } from "app.slint";
+import { Icon, H1, H2, Body, Tap, IconTap, Small, Cover, Tile2, LockedRow } from "widgets.slint";
+
+/// The book's own edge: every chapter as a block. Tap for the list, slide to move.
+export component Strip inherits Rectangle { width: 84px; opacity: App.locked ? 0.45 : 1; accessible-role: slider; accessible-label: "Book position"; accessible-value: App.pos; accessible-value-maximum: 1; accessible-value-minimum: 0; accessible-action-set-value(v) => { App.num("seek-frac", v.to-float()); }
+                for s in App.edge: seg := Rectangle { property <length> gap: App.edge.length > 90 ? 0px : App.edge.length > 40 ? 1px : 3px; x: 0; y: root.height * s.y; width: root.width; height: max(1.5px, root.height * s.h - gap); border-top-left-radius: min(6px, self.height / 2); border-bottom-left-radius: min(6px, self.height / 2); clip: s.state == 1; background: s.state == 2 ? T.blue : s.state == 1 ? T.prog-pale : T.pale;
+                    if s.state == 1: Rectangle { y: 0; height: parent.height * s.fill; background: T.prog; }
+                    if seg.height >= 15px && s.label != "": Text { x: 10px; y: min(4px, (seg.height - self.height) / 2); text: s.label; color: s.state == 2 ? T.on-blue : s.state == 1 ? T.on-prog : T.ink; font-size: seg.height < 18px ? 11px : 13px; font-weight: 700; } }
+                if ta.pressed && ta.dragging: Rectangle { x: -10px; width: root.width + 10px; height: 3px; y: clamp(ta.mouse-y, 0px, root.height); background: T.ink; }
+                ta := TouchArea { enabled: !App.locked; property <bool> dragging; property <length> y0; pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.dragging = false; self.y0 = self.mouse-y; } if (e.kind == PointerEventKind.up) { if (self.dragging) { App.num("seek-frac", clamp(self.mouse-y / root.height, 0, 1)); } else { App.act("chapter-sheet", ""); } App.scrub = ""; } if (e.kind == PointerEventKind.cancel) { App.scrub = ""; self.dragging = false; } } moved => { if (abs(self.mouse-y - self.y0) > 24px) { self.dragging = true; } if (self.dragging) { App.num("scrub", clamp(self.mouse-y / root.height, 0, 1)); } } }
+            }
+export component ChapterBar inherits Rectangle { height: 26px; opacity: App.locked ? 0.45 : 1; Rectangle { y: 10px; height: 6px; border-radius: 3px; background: T.pale; clip: true; Rectangle { x: 0; width: parent.width * App.chapter-frac; background: T.blue; } } Rectangle { x: (parent.width - 18px) * clamp(cs.pressed ? cs.mouse-x / cs.width : App.chapter-frac, 0, 1); y: 4px; width: 18px; height: 18px; border-radius: 9px; background: T.blue; } cs := TouchArea { enabled: !App.locked; height: 34px; y: -4px; clicked => { App.num("chapter-frac", clamp(self.mouse-x / self.width, 0, 1)); } accessible-role: slider; accessible-label: "Position in chapter"; accessible-value: App.left-chapter; } }
+export component Keys inherits HorizontalLayout { in property <length> tall: 88px; property <length> side: tall * 9 / 11; height: tall; spacing: 10px; VerticalLayout { alignment: center; horizontal-stretch: 0; IconTap { width: 40px; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; icon: I.back; label: "Previous chapter"; clicked => { App.act("prev", ""); } } } VerticalLayout { alignment: center; horizontal-stretch: 1; Tap { height: root.side; border-radius: min(36px, T.r-pill); background: T.card; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; label: "Back " + App.back-label; clicked => { App.act("skip-back", ""); } Text { text: App.back-label; color: T.ink; font-size: 20px; font-weight: 700; } } } Tap { horizontal-stretch: 2; border-radius: min(44px, T.r-pill); background: T.gold; label: App.playing ? "Pause" : "Play"; clicked => { App.act("toggle", ""); } Icon { source: App.playing ? I.pause : I.play; tint: T.on-gold; size: 38px; } } VerticalLayout { alignment: center; horizontal-stretch: 1; Tap { height: root.side; border-radius: min(36px, T.r-pill); background: T.card; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; label: "Forward " + App.fwd-label; clicked => { App.act("skip-forward", ""); } Text { text: App.fwd-label; color: T.ink; font-size: 20px; font-weight: 700; } } } VerticalLayout { alignment: center; horizontal-stretch: 0; IconTap { width: 40px; enabled: !App.locked; opacity: App.locked ? 0.35 : 1; icon: I.right; label: "Next chapter"; clicked => { App.act("next", ""); } } } }
+export component Tiles inherits HorizontalLayout { height: 60px; spacing: 6px;
+                Tile2 { big: App.speed; text: "Speed"; label: "Speed " + App.speed; clicked => { App.sheet = Sheet.speed; } }
+                Tile2 { icon: I.moon; text: App.sleep-on ? App.sleep-text : "Sleep"; label: "Sleep timer" + (App.sleep-on ? ", " + App.sleep-text : ""); hot: App.sleep-on; clicked => { App.act("open", "bedtime"); } }
+                if !App.now-podcast: Tile2 { icon: App.marked ? I.check : I.bookmark; text: App.marked ? "Saved" : "Mark"; label: App.marked ? "Bookmark saved" : "Bookmark"; clicked => { App.act("bookmark", ""); } }
+                Tile2 { icon: I.list; text: "Chapters"; clicked => { App.act("chapter-sheet", ""); } }
+                Tile2 { icon: I.lock; text: "Lock"; label: "Lock the controls"; clicked => { App.act("lock", ""); } } }
+
+/// The player on a phone lying on its side: cover, then words and controls, then the book's edge.
+export component LowPlayer inherits Rectangle { background: T.ground; property <bool> small: root.width < 700px;
+    HorizontalLayout { padding-left: 16px; spacing: root.small ? 16px : 24px;
+        left := VerticalLayout { width: min(root.height - 58px, root.width * (root.small ? 0.28 : 0.36));
+            Rectangle { height: 46px; IconTap { x: -8px; icon: I.down; label: "Close player"; clicked => { App.act("back", ""); } } }
+            Rectangle { vertical-stretch: 1; Cover { y: 0; width: left.width; height: self.width; r: T.r-cover * 1.4; book: App.now; TouchArea { clicked => { App.act("book", App.now.id); } } } } }
+        VerticalLayout { horizontal-stretch: 1; padding-bottom: 10px; spacing: 4px;
+            HorizontalLayout { height: 46px; spacing: 8px;
+                if App.undo != "" && !App.locked: VerticalLayout { alignment: center; Small { height: 40px; text: App.undo; has-icon: true; icon: I.undo; clicked => { App.act("undo", ""); } } }
+                Tap { horizontal-stretch: 1; border-radius: min(10px, T.r-field); label: App.saved; clicked => { App.act("open", "places"); } HorizontalLayout { alignment: end; spacing: 8px; if App.saved != "" && !(root.small && App.undo != "" && !App.locked): VerticalLayout { alignment: center; Icon { source: App.saved-ok ? I.check : I.cloud; tint: App.saved-ok ? T.green : T.sub; size: 18px; } } Text { text: root.small && App.undo != "" && !App.locked ? "" : App.saved; color: T.ink; font-size: 14px; font-weight: 600; vertical-alignment: center; } } } }
+            Text { text: App.now.title + (App.now.sub != "" ? ", " + App.now.sub : ""); color: T.sub; font-size: 15px; font-weight: 600; overflow: elide; }
+            Text { text: App.chapter; color: T.ink; font-size: App.chapter.character-count > 34 ? 22px : 30px; font-weight: 700; letter-spacing: -0.4px; overflow: elide; }
+            Text { text: App.play-error != "" ? App.play-error : App.buffering ? "Loading…" : App.scrub != "" ? App.scrub : App.left-chapter + ". " + App.left-book + "."; color: App.play-error != "" ? T.red : T.ink; font-size: 15px; overflow: elide; }
+            Rectangle { vertical-stretch: 1; }
+            ChapterBar { }
+            Keys { tall: 72px; }
+            if App.locked: LockedRow { }
+            if !App.locked: Tiles { } }
+        VerticalLayout { padding-top: 10px; padding-bottom: 10px; Strip { width: root.small ? 48px : 72px; } } }
+}
+/// The four tabs down the side, where a sideways phone has room for them.
+export component Rail inherits Rectangle { width: 76px;
+    VerticalLayout { alignment: center; spacing: 2px; for t[i] in [{ n: "Listening", i: I.books, s: "home" }, { n: "Library", i: I.grid, s: "library" }, { n: "Downloads", i: I.download, s: "downloads" }, { n: "More", i: I.dots, s: "more" }]: Tap { height: 66px; border-radius: T.r-field; label: t.n; accessible-role: tab; clicked => { App.act("tab", t.s); } VerticalLayout { alignment: center; spacing: 3px; HorizontalLayout { alignment: center; Icon { source: t.i; tint: App.tab == i ? T.blue : T.sub; } } Text { text: t.n; color: App.tab == i ? T.blue : T.sub; font-size: 12px; font-weight: 600; horizontal-alignment: center; } } } } }

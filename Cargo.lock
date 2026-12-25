@@ -2261,6 +2261,8 @@ dependencies = [
 [[package]]
 name = "i-slint-core"
 version = "1.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8764dedbc051cd5813c320dfe91e0c5be99169f171e1385c6fc183ae7e1b90ba"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -4568,7 +4570,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rustyaudiobooks-app"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "arboard",
  "chrono",
@@ -4592,7 +4594,7 @@ dependencies = [
 
 [[package]]
 name = "rustyaudiobooks-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "getrandom 0.4.4",
  "hayro",

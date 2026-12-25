@@ -37,6 +37,7 @@ fn main() {
     let has = |c: bool, n: &str| println!("{} {n}", if c { "PASS" } else { "FAIL" });
     if std::env::var("WIDE").is_ok() { return wide(t, core) }
     if std::env::var("BACK").is_ok() { return going_back(t, core) }
+    if std::env::var("SIDE").is_ok() { return side(t, core) }
     if std::env::var("LOCK").is_ok() { return lock(t, core) }
     if std::env::var("UPDATES").is_ok() { return updates(t, core) }
     if std::env::var("LOOKS").is_ok() { return looks(t, core) }
@@ -210,4 +211,33 @@ fn going_back(mut t: T1, core: Arc<Core>) {
     t.act("tab", "library"); t.act("book", &id); ui::back(); t.pump(200); has(a!().get_screen() == Screen::Library, "from a book opened in the library, back goes to the library"); ui::back(); t.pump(200); has(a!().get_screen() == Screen::Home && !open(&t), "then home");
     ui::back(); t.pump(200); has(open(&t) && !left(), "then it asks before closing"); t.shot("b1-close"); ui::back(); t.pump(200); has(!open(&t) && !left(), "back again keeps the app open");
     ui::back(); t.pump(200); let x = a!().get_q_act(); a!().set_sheet(Sheet::None); a!().invoke_act(x, "".into()); t.pump(200); has(left(), "choosing Close closes it");
+}
+
+/// A phone on its side, with Android's own buttons down one edge: every screen, in the designs that differ most.
+fn side(mut t: T1, core: Arc<Core>) {
+    let has = |c: bool, n: &str| println!("{} {n}", if c { "PASS" } else { "FAIL" }); macro_rules! a { () => { t.main.global::<App>() } }
+    let (w, h) = (t.px.0 as f32 / 2., t.px.1 as f32 / 2.); let edges = |t: &T1, l: f32, r: f32, top: f32, b: f32| i_slint_core::window::WindowInner::from_pub(t.main.window()).set_window_item_safe_area(i_slint_core::lengths::LogicalEdges::new(top, b, l, r));
+    edges(&t, 48., 0., 36., 0.); t.shot("s0-login"); core.sign_in("127.0.0.1:13378", "root", "testpass", vec![], false).unwrap(); let b = core.libraries().into_iter().find(|l| !l.podcast).unwrap().id; core.select_library(&b); core.refresh_all().unwrap();
+    let id = |n: &str| core.items().iter().find(|i| i.title.starts_with(n)).map(|i| i.id.clone()).unwrap_or_default(); let (tm, dr, ti) = (id("The Time Machine"), id("Dracula"), id("Treasure")); core.set_place(&dr, "", 420., 1200.); core.set_place(&ti, "", 60., 900.); core.set_place(&tm, "", 820., 1980.);
+    t.act("tab", "home"); t.pump(1200); has(a!().get_low() && !a!().get_wide(), "a phone on its side gets the sideways layout");
+    t.act("play", &format!("{tm}|")); t.pump(1500);
+    for d in 0..6 { t.act("design", &d.to_string()); t.act("mode", if d % 2 == 0 { "2" } else { "1" }); t.pump(200); t.act("open", "player"); t.pump(300); t.shot(&format!("s{d}-player")); t.act("lock", ""); t.shot(&format!("s{d}-locked")); t.act("unlock", ""); t.pump(150); t.act("skip-forward", ""); t.act("chapter", "3"); t.pump(300); t.shot(&format!("s{d}-undo")); t.act("undo", ""); t.act("back", "");
+        t.act("tab", "home"); t.shot(&format!("s{d}-home")); t.act("tab", "library"); t.shot(&format!("s{d}-library")); }
+    for d in [0, 1] { t.act("design", &d.to_string()); t.pump(200); t.act("open", "player"); t.pump(300);
+        let n = ["Original", "Classic"][d]; let on = core.snapshot().playing; let mid = 48. + (w - 48.) * 0.6;
+        // sweep the controls' row for the play button, then check the lock
+        let mut found = false; for y in [h - 100., h - 110., h - 96.] { t.tap(if d == 1 { 647. } else { mid + 5. }, y); t.pump(300); if core.snapshot().playing != on { found = true; break } } has(found, &format!("{n}: the big button works")); if core.snapshot().playing { t.act("toggle", ""); t.pump(300); }
+        t.act("lock", ""); t.pump(200); let p = core.snapshot().pos; let mut y = 90.; while y < h - 75. { for x in [mid - 200., mid, mid + 150., w - 30.] { t.tap(x, y); if core.snapshot().playing { t.act("toggle", ""); t.pump(150); } if a!().get_screen() != Screen::Player { t.act("open", "player"); } } y += 30.; }
+        has((core.snapshot().pos - p).abs() < 3. && a!().get_sheet() == Sheet::None, &format!("{n}: locked, touching all over never moves your place"));
+        let at = LogicalPosition::new(mid + 60., h - 35.); t.main.window().dispatch_event(WindowEvent::PointerPressed { position: at, button: PointerEventButton::Left }); t.pump(950); t.main.window().dispatch_event(WindowEvent::PointerReleased { position: at, button: PointerEventButton::Left }); t.pump(200); has(!core.settings().locked, &format!("{n}: holding unlocks")); t.act("unlock", ""); t.act("back", ""); }
+    t.act("design", "0"); t.act("mode", "2"); t.act("open", "player"); t.act("chapter-sheet", ""); t.shot("t-chapters"); a!().set_sheet(Sheet::Speed); t.shot("t-speed"); a!().set_sheet(Sheet::None);
+    t.act("open", "bedtime"); t.shot("t-bedtime"); t.act("sleep-more", ""); t.shot("t-bedtime-on"); if !core.snapshot().playing { t.act("toggle", ""); } t.pump(300); core.sleep_minutes(0.03); t.pump(4500); t.act("back", ""); t.act("back", ""); t.act("tab", "home"); has(a!().get_has_night(), "morning card"); t.act("open", "morning"); t.shot("t-morning"); t.act("back", "");
+    t.act("book", &dr); t.pump(900); t.shot("t-book"); a!().set_sheet(Sheet::BookMenu); t.shot("t-menu"); a!().set_sheet(Sheet::None); t.act("back", ""); t.act("open", "search"); t.typ("verne"); t.pump(300); t.shot("t-search"); t.act("back", ""); t.act("tab", "downloads"); t.shot("t-downloads"); t.act("tab", "more"); t.pump(500); t.shot("t-more"); t.act("open", "settings"); t.shot("t-settings"); t.act("back", "");
+    // the many chapters in the reported picture
+    t.act("open", "player"); let mut y = 0.; let k: Vec<Seg> = (0..50).map(|i| { let s = Seg { y, h: 0.02, label: (i + 1).to_string().as_str().into(), state: if i < 7 { 2 } else { (i == 7) as i32 }, fill: 0.2 }; y += 0.02; s }).collect(); a!().set_edge(slint::ModelRc::new(slint::VecModel::from(k))); t.shot("t-many"); edges(&t, 0., 48., 36., 0.); t.shot("t-buttons-right"); edges(&t, 0., 0., 24., 24.); t.shot("t-gestures"); t.act("back", "");
+    // turning the phone keeps the same books in view, and never leaves the list off its end
+    edges(&t, 0., 0., 36., 24.); let many = core.libraries().into_iter().find(|l| l.name == "Many").unwrap().id; t.act("library", &many); t.pump(2500); t.act("tab", "library");
+    let turn = |t: &mut T1, w: f32, h: f32| { let (pw, ph) = ((w * 2.) as u32, (h * 2.) as u32); t.px = (pw, ph); t.buf = vec![Rgb8Pixel::default(); (pw * ph) as usize]; t.w.set_size(PhysicalSize::new(pw, ph)); t.pump(400); };
+    for d in [0, 1] { t.act("design", &d.to_string()); for (y, n) in [(-9000f32, "middle"), (-1e7, "end")] { turn(&mut t, h, w); if n == "end" { t.pump(300); let a = a!(); a.set_library_y(-a.get_library_per() * 1002. + 600.); } else { a!().set_library_y(y); } t.pump(900); t.shot(&format!("u{d}-{n}-1up")); let p = a!().get_library_y() / a!().get_library_per(); turn(&mut t, w, h); t.shot(&format!("u{d}-{n}-2side")); let q = a!().get_library_y() / a!().get_library_per(); turn(&mut t, h, w); t.shot(&format!("u{d}-{n}-3up")); let r = a!().get_library_y() / a!().get_library_per(); println!("     book {p:.1} -> {q:.1} -> {r:.1}"); has((p - q).abs() < 14. && (p - r).abs() < 14., &format!("design {d}: turning keeps the {n} of the library in view")); } }
+    has(!a!().get_low(), "upright again");
 }
