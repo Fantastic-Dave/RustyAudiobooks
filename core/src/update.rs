@@ -24,9 +24,10 @@ pub fn check(have: &str) -> Result<Option<Update>, String> {
     let v: Value = serde_json::from_str(&r.body_mut().with_config().limit(4 << 20).read_to_string().map_err(|e| e.to_string())?).map_err(|_| "GitHub's answer couldn't be read.".to_string())?;
     Ok(parse(&v).filter(|u| newer(&u.version, have)))
 }
-fn parse(v: &Value) -> Option<Update> {
+fn parse(v: &Value) -> Option<Update> { parse_for(v, FILE.get().copied().unwrap_or("RustyAudiobooks.apk")) }
+fn parse_for(v: &Value, file: &str) -> Option<Update> {
     if v["draft"] == true || v["prerelease"] == true { return None }
-    let a = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n == FILE.get().copied().unwrap_or("RustyAudiobooks.apk")))?;
+    let a = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n == file))?;
     let url = a["browser_download_url"].as_str()?.to_string();
     if !url.starts_with(&places().1) { return None }
     Some(Update { version: v["tag_name"].as_str()?.trim_start_matches('v').into(), notes: v["body"].as_str().unwrap_or("").replace('\r', "").trim().into(), url, size: a["size"].as_u64().unwrap_or(0), sha256: a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").to_lowercase() })
@@ -60,11 +61,11 @@ mod tests {
     #[test] fn right_file() {
         let a = |n: &str| serde_json::json!({"name": n, "size": 5, "browser_download_url": format!("https://github.com/{REPO}/releases/download/v9.0.0/{n}")});
         let v = serde_json::json!({"tag_name": "v9.0.0", "assets": [a("RustyAudiobooks-Linux-arm64.deb"), a("RustyAudiobooks-Linux.deb"), a("RustyAudiobooks-Setup-arm64.exe"), a("RustyAudiobooks-Setup.exe"), a("RustyAudiobooks.apk")]});
-        assert!(parse(&v).unwrap().url.ends_with("/RustyAudiobooks.apk")); let _ = FILE.set("RustyAudiobooks-Linux.deb"); assert!(parse(&v).unwrap().url.ends_with("/RustyAudiobooks-Linux.deb"));
+        assert!(parse(&v).unwrap().url.ends_with("/RustyAudiobooks.apk")); assert!(parse_for(&v, "RustyAudiobooks-Linux.deb").unwrap().url.ends_with("/RustyAudiobooks-Linux.deb"));
     }
     #[test] fn versions() { assert!(newer("v0.3.1", "0.3.0") && newer("0.10.0", "0.9.9") && newer("1.0", "0.99.0")); assert!(!newer("0.3.0", "0.3.0") && !newer("0.2.9", "0.3.0") && !newer("rubbish", "0.3.0")); }
     #[test] fn only_our_downloads() {
-        let rel = |u: &str| serde_json::json!({"tag_name": "v9.0.0", "body": "x", "assets": [{"name": "a.apk", "size": 5, "browser_download_url": u, "digest": "sha256:AB"}]});
+        let rel = |u: &str| serde_json::json!({"tag_name": "v9.0.0", "body": "x", "assets": [{"name": "RustyAudiobooks.apk", "size": 5, "browser_download_url": u, "digest": "sha256:AB"}]});
         assert!(parse(&rel("https://github.com/Fantastic-Dave/RustyAudiobooks/releases/download/v9.0.0/a.apk")).is_some_and(|u| u.sha256 == "ab" && u.version == "9.0.0"));
         assert!(parse(&rel("https://example.com/a.apk")).is_none() && parse(&rel("https://github.com/someone/else/releases/download/v9/a.apk")).is_none());
         let mut p = rel("https://github.com/Fantastic-Dave/RustyAudiobooks/releases/download/v9.0.0/a.apk"); p["prerelease"] = true.into(); assert!(parse(&p).is_none());

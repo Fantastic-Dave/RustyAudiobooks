@@ -26,7 +26,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tools
         run: |
           command -v rustup || { curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"; }
@@ -70,10 +70,10 @@ jobs:
       - name: What went wrong
         if: failure()
         run: M=$(grep -n -A14 -E "^error|panicked|FAILED|fatal|undefined|not found|cannot|denied" build.log | tail -60 | head -c 6000); [ -n "$M" ] || M=$(tail -30 build.log); M=${M//'%'/%25}; M=${M//$'\r'/}; M=${M//$'\n'/%0A}; echo "::error title=${{ matrix.name }}::$M"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with: { name: "check-${{ matrix.name }}", path: check, if-no-files-found: ignore, retention-days: 5 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: matrix.name != 'mac-intel-check'
         with: { name: "app-${{ matrix.name }}", path: out, if-no-files-found: error, retention-days: 5 }
 
@@ -84,7 +84,7 @@ jobs:
     timeout-minutes: 60
     env: { ANDROID_KEY: "${{ secrets.ANDROID_KEY }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         run: |
           set -o pipefail; rustup toolchain install stable --profile minimal && rustup default stable; rustup target add aarch64-linux-android
@@ -100,7 +100,7 @@ jobs:
       - name: What went wrong
         if: failure()
         run: M=$(grep -A14 -E "^error|panicked" build.log | head -c 6000); M=${M//'%'/%25}; M=${M//$'\n'/%0A}; echo "::error title=android::$M"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with: { name: app-android, path: out, if-no-files-found: ignore, retention-days: 5 }
 
   draft:
@@ -109,15 +109,15 @@ jobs:
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with: { pattern: app-*, path: got }
       - name: Windows installers
         run: |
           sudo apt-get update -q && sudo apt-get install -yq nsis >/dev/null; V=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1); echo "V=$V" >> "$GITHUB_ENV"; mkdir files
           cd desktop; makensis -V2 -DVERSION=$V -DEXE=../got/app-windows/RustyAudiobooks.exe -DOUT=../files/RustyAudiobooks-Setup.exe setup.nsi; makensis -V2 -DARM -DVERSION=$V -DEXE=../got/app-windows-arm64/RustyAudiobooks.exe -DOUT=../files/RustyAudiobooks-Setup-arm64.exe setup.nsi; cd ..
           cp got/app-linux*/* got/app-mac/* files/; cp got/app-android/* files/ 2>/dev/null || true; ls -la files; echo "::notice title=files::$(cd files; sha256sum * | sed 's/$/%0A/' | tr -d '\n')"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with: { name: release-files, path: files, retention-days: 5 }
       - name: Draft release
         if: github.ref == 'refs/heads/main'
