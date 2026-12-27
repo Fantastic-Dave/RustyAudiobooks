@@ -1,13 +1,13 @@
 [package]
 name = "rustyaudiobooks-app"
-version = "0.4.2"
+version = "0.5.0"
 edition = "2024"
 license = "GPL-3.0-only"
 build = "build.rs"
 [features]
 gl-test = ["slint/backend-winit-x11", "slint/renderer-femtovg"]
-# The Windows and Linux program.
-desktop = ["slint/backend-winit", "slint/renderer-femtovg", "slint/unstable-winit-030", "dep:cpal", "dep:souvlaki", "dep:rfd", "dep:arboard", "dep:open", "dep:dirs", "dep:chrono", "dep:winreg"]
+# The Windows, Mac and Linux program.
+desktop = ["slint/backend-winit", "slint/renderer-femtovg", "slint/unstable-winit-030", "dep:cpal", "dep:souvlaki", "dep:rfd", "dep:arboard", "dep:open", "dep:dirs", "dep:chrono", "dep:winreg", "dep:objc2", "dep:objc2-foundation", "dep:objc2-app-kit"]
 [[bin]]
 name = "RustyAudiobooks"
 path = "src/main.rs"
@@ -40,6 +40,10 @@ dirs = { version = "6", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 [target.'cfg(windows)'.dependencies]
 winreg = { version = "0.55", optional = true }
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSNotification", "NSObject"], optional = true }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"], optional = true }
 
 [build-dependencies]
 slint-build = "=1.19.1"

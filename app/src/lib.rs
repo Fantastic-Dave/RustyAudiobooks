@@ -4,6 +4,8 @@ pub mod ui;
 mod android;
 #[cfg(target_os = "android")]
 pub use android::{install, keep, leave, open_url, pick, share};
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod mac;
 #[cfg(all(feature = "desktop", not(target_os = "android")))]
 pub mod desktop;
 #[cfg(all(feature = "desktop", not(target_os = "android")))]

@@ -2,6 +2,9 @@
 Unicode true
 SetCompressor /SOLID lzma
 !include MUI2.nsh
+!include LogicLib.nsh
+!include x64.nsh
+; Build with -DARM for the version that only runs on Windows for ARM.
 !define APP "RustyAudiobooks"
 !define GONE "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 Name "${APP}"
@@ -54,6 +57,15 @@ FunctionEnd
 !macroend
 !insertmacro Wait ""
 !insertmacro Wait "un."
+
+!ifdef ARM
+Function .onInit
+  ${IfNot} ${IsNativeARM64}
+    MessageBox MB_OK|MB_ICONINFORMATION "This version is for ARM computers, such as Snapdragon laptops. Get RustyAudiobooks-Setup.exe instead." /SD IDOK
+    Abort
+  ${EndIf}
+FunctionEnd
+!endif
 
 Section
   Call WaitForApp

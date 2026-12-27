@@ -6,7 +6,7 @@ use std::{io::{Read, Write}, path::Path, sync::{OnceLock, atomic::{AtomicU32, Or
 pub const REPO: &str = "Fantastic-Dave/RustyAudiobooks";
 /// Tests point this at a stand-in: (address of the latest release, start of every allowed download address).
 pub static STAND_IN: OnceLock<(String, String)> = OnceLock::new();
-/// The end of the name of the file this system installs.
+/// The name of the file this system installs.
 pub static FILE: OnceLock<&str> = OnceLock::new();
 fn places() -> (String, String) { STAND_IN.get().cloned().unwrap_or_else(|| (format!("https://api.github.com/repos/{REPO}/releases/latest"), format!("https://github.com/{REPO}/releases/download/"))) }
 
@@ -26,7 +26,7 @@ pub fn check(have: &str) -> Result<Option<Update>, String> {
 }
 fn parse(v: &Value) -> Option<Update> {
     if v["draft"] == true || v["prerelease"] == true { return None }
-    let a = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(FILE.get().copied().unwrap_or(".apk"))))?;
+    let a = v["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n == FILE.get().copied().unwrap_or("RustyAudiobooks.apk")))?;
     let url = a["browser_download_url"].as_str()?.to_string();
     if !url.starts_with(&places().1) { return None }
     Some(Update { version: v["tag_name"].as_str()?.trim_start_matches('v').into(), notes: v["body"].as_str().unwrap_or("").replace('\r', "").trim().into(), url, size: a["size"].as_u64().unwrap_or(0), sha256: a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").to_lowercase() })
@@ -57,6 +57,11 @@ fn get(u: &Update, to: &Path, percent: &AtomicU32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn right_file() {
+        let a = |n: &str| serde_json::json!({"name": n, "size": 5, "browser_download_url": format!("https://github.com/{REPO}/releases/download/v9.0.0/{n}")});
+        let v = serde_json::json!({"tag_name": "v9.0.0", "assets": [a("RustyAudiobooks-Linux-arm64.deb"), a("RustyAudiobooks-Linux.deb"), a("RustyAudiobooks-Setup-arm64.exe"), a("RustyAudiobooks-Setup.exe"), a("RustyAudiobooks.apk")]});
+        assert!(parse(&v).unwrap().url.ends_with("/RustyAudiobooks.apk")); let _ = FILE.set("RustyAudiobooks-Linux.deb"); assert!(parse(&v).unwrap().url.ends_with("/RustyAudiobooks-Linux.deb"));
+    }
     #[test] fn versions() { assert!(newer("v0.3.1", "0.3.0") && newer("0.10.0", "0.9.9") && newer("1.0", "0.99.0")); assert!(!newer("0.3.0", "0.3.0") && !newer("0.2.9", "0.3.0") && !newer("rubbish", "0.3.0")); }
     #[test] fn only_our_downloads() {
         let rel = |u: &str| serde_json::json!({"tag_name": "v9.0.0", "body": "x", "assets": [{"name": "a.apk", "size": 5, "browser_download_url": u, "digest": "sha256:AB"}]});

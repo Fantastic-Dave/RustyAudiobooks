@@ -1,0 +1,130 @@
+# Builds every version on GitHub's own machines and tries each one there. On main, when app/Cargo.toml carries a version
+# that hasn't been released, the files go into a draft release for a person to look over and publish.
+name: Build
+on:
+  push:
+    branches: [main, build-test]
+    paths: [app/Cargo.toml, .github/workflows/build.yml, RELEASE.md]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: 0 }
+defaults: { run: { shell: bash } }
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: windows-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { name: mac, os: macos-15 }
+          - { name: mac-intel-check, os: macos-15-intel }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          command -v rustup || { curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"; }
+          rustup toolchain install stable --profile minimal && rustup default stable; rustc --version
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 xvfb libgl1-mesa-dri libgl1 libegl1 pulseaudio libasound2-plugins dbus-x11 >/dev/null
+            python3 -m pip install --break-system-packages -q ziglang cargo-zigbuild; rustup target add "$(uname -m)-unknown-linux-gnu"; echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+          if [ "$RUNNER_OS" = Windows ] && ! command -v clang; then for d in "/c/Program Files/LLVM/bin" "/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/ARM64/bin"; do [ -x "$d/clang.exe" ] && cygpath -w "$d" >> "$GITHUB_PATH"; done; fi; true
+      - name: Tests
+        run: set -o pipefail; cargo test -p rustyaudiobooks-core --lib 2>&1 | tee build.log
+      - name: Build
+        run: |
+          set -o pipefail
+          case "${{ matrix.name }}" in
+            linux*) ./package-linux.sh ;;
+            windows*) RUSTFLAGS="-Ctarget-feature=+crt-static" cargo build --release -p rustyaudiobooks-app --features desktop --bin RustyAudiobooks --target ${{ matrix.target }} ;;
+            mac*) ./package-mac.sh ;;
+          esac 2>&1 | tee build.log
+      - name: Try it
+        run: |
+          rm -rf check; mkdir check out; B=
+          case "${{ matrix.name }}" in
+            linux*)
+              cp target/linux/*.deb target/linux/*.tar.gz out/; sudo apt-get install -yq ./target/linux/*.deb >/dev/null
+              pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink || true
+              xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session timeout 60 rustyaudiobooks --check check > check/said.txt 2>&1 || echo "left with $?" >> check/said.txt ;;
+            windows*)
+              cp target/${{ matrix.target }}/release/RustyAudiobooks.exe out/
+              timeout 60 out/RustyAudiobooks.exe --check check > check/said.txt 2>&1 || echo "left with $?" >> check/said.txt; sleep 15 ;;
+            mac*)
+              cp target/mac/*.dmg out/; hdiutil attach -nobrowse -mountpoint /tmp/disk out/RustyAudiobooks-Mac.dmg >/dev/null; cp -R /tmp/disk/RustyAudiobooks.app /Applications/; hdiutil detach /tmp/disk >/dev/null
+              ( sleep 5; open "audiobookshelf://test-link" ) &
+              open -W -a /Applications/RustyAudiobooks.app --args --check "$PWD/check" > check/said.txt 2>&1 & P=$!; for i in $(seq 40); do [ -s check/report.txt ] && break; sleep 1; done; sleep 3; kill $P 2>/dev/null || true
+              ls ~/Library/Logs/DiagnosticReports/ | grep -i rusty >> check/said.txt || true ;;
+          esac
+          R=$(cat check/report.txt check/said.txt check/home/crash.txt 2>/dev/null | head -c 3000 || true); echo "$R"
+          M=${R//'%'/%25}; M=${M//$'\r'/}; M=${M//$'\n'/%0A}; echo "::notice title=${{ matrix.name }}::$M"
+          grep -q "something drawn, saved true" check/report.txt && grep -q "closed properly" check/report.txt
+          case "${{ matrix.name }}" in mac*) grep -q "link: audiobookshelf://test-link" check/report.txt ;; esac
+      - name: What went wrong
+        if: failure()
+        run: M=$(grep -n -A14 -E "^error|panicked|FAILED|fatal|undefined|not found|cannot|denied" build.log | tail -60 | head -c 6000); [ -n "$M" ] || M=$(tail -30 build.log); M=${M//'%'/%25}; M=${M//$'\r'/}; M=${M//$'\n'/%0A}; echo "::error title=${{ matrix.name }}::$M"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "check-${{ matrix.name }}", path: check, if-no-files-found: ignore, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        if: matrix.name != 'mac-intel-check'
+        with: { name: "app-${{ matrix.name }}", path: out, if-no-files-found: error, retention-days: 5 }
+
+  # The phone app must carry the same signature every time, or phones refuse the update. The key is kept as a repository
+  # secret called ANDROID_KEY (the key file as base64). Without it this step is left out, and the draft says so.
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { ANDROID_KEY: "${{ secrets.ANDROID_KEY }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail; rustup toolchain install stable --profile minimal && rustup default stable; rustup target add aarch64-linux-android
+          N=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin; T=$(ls -d "$ANDROID_HOME"/build-tools/3[56]* | sort -V | head -1)
+          [ -d "$ANDROID_HOME/platforms/android-35" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" >/dev/null
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$N/aarch64-linux-android29-clang CC_aarch64_linux_android=$N/aarch64-linux-android29-clang AR_aarch64_linux_android=$N/llvm-ar CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384" ANDROID_BUILD_TOOLS_VERSION=$(basename "$T")
+          cargo build --release -p rustyaudiobooks-app --lib --target aarch64-linux-android 2>&1 | tee build.log
+          mkdir out; if [ -z "$ANDROID_KEY" ]; then echo "::notice title=android::Builds, but there is no ANDROID_KEY secret to sign it with"; exit 0; fi
+          echo "$ANDROID_KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+          PATH="$T:$PATH" PLATFORM_JAR=$ANDROID_HOME/platforms/android-35/android.jar RES_JAR=$ANDROID_HOME/platforms/android-35/android.jar D8=$T/d8 KEYSTORE=$RUNNER_TEMP/key.jks ./package.sh; rm "$RUNNER_TEMP/key.jks"
+          "$T/apksigner" verify --print-certs target/apk/RustyAudiobooks.apk | grep -i "SHA-256 digest: 67054c79"
+          cp target/apk/RustyAudiobooks.apk out/
+      - name: What went wrong
+        if: failure()
+        run: M=$(grep -A14 -E "^error|panicked" build.log | head -c 6000); M=${M//'%'/%25}; M=${M//$'\n'/%0A}; echo "::error title=android::$M"
+      - uses: actions/upload-artifact@v4
+        with: { name: app-android, path: out, if-no-files-found: ignore, retention-days: 5 }
+
+  draft:
+    needs: [desktop, android]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: app-*, path: got }
+      - name: Windows installers
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq nsis >/dev/null; V=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1); echo "V=$V" >> "$GITHUB_ENV"; mkdir files
+          cd desktop; makensis -V2 -DVERSION=$V -DEXE=../got/app-windows/RustyAudiobooks.exe -DOUT=../files/RustyAudiobooks-Setup.exe setup.nsi; makensis -V2 -DARM -DVERSION=$V -DEXE=../got/app-windows-arm64/RustyAudiobooks.exe -DOUT=../files/RustyAudiobooks-Setup-arm64.exe setup.nsi; cd ..
+          cp got/app-linux*/* got/app-mac/* files/; cp got/app-android/* files/ 2>/dev/null || true; ls -la files; echo "::notice title=files::$(cd files; sha256sum * | sed 's/$/%0A/' | tr -d '\n')"
+      - uses: actions/upload-artifact@v4
+        with: { name: release-files, path: files, retention-days: 5 }
+      - name: Draft release
+        if: github.ref == 'refs/heads/main'
+        run: |
+          S=$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"v$V\") | .draft" | head -1)
+          if [ "$S" = false ]; then echo "::notice title=draft::v$V is already published, so nothing was changed"; exit 0; fi
+          # Keep the draft and anything a person has added to it; only the files built here are replaced.
+          if [ "$S" != true ]; then gh release create "v$V" --draft --target "$GITHUB_SHA" --title "RustyAudiobooks $V" --notes-file RELEASE.md; fi
+          gh release upload "v$V" files/* --clobber
+          echo "::notice title=draft::v$V is ready to look over"
