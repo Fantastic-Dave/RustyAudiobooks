@@ -95,7 +95,7 @@ pub fn set_visible(on: bool) {
 /// Android didn't install the update. Nothing to say when the person was the one who said no.
 pub fn install_failed(why: String) { with(|u| { u.update_pct = None; u.show_update(); if !why.is_empty() { u.toast(format!("The update wasn't installed: {why}")) } }); }
 const UPDATE: &str = if cfg!(windows) { "RustyAudiobooks-Setup.exe" } else if cfg!(target_os = "android") { "update.apk" } else { "RustyAudiobooks-update" };
-const KEYS: &str = "Space: play or pause\nLeft, Right: skip back or forward\nShift with Left, Right: previous or next chapter\nUp, Down: volume\n< and >: slower or faster\nB: bookmark\nP: open the player\nCtrl+F or /: search\nF5: refresh the library\nEsc: go back";
+const KEYS: &str = if cfg!(target_os = "macos") { "Space: play or pause\nLeft, Right: skip back or forward\nShift with Left, Right: previous or next chapter\nUp, Down: volume\n< and >: slower or faster\nB: bookmark\nP: open the player\nCommand+F or /: search\nF5: refresh the library\nEsc: go back" } else { "Space: play or pause\nLeft, Right: skip back or forward\nShift with Left, Right: previous or next chapter\nUp, Down: volume\n< and >: slower or faster\nB: bookmark\nP: open the player\nCtrl+F or /: search\nF5: refresh the library\nEsc: go back" };
 /// A key pressed on a computer. False when it means nothing here, so it can go to whatever has the focus.
 pub fn key(k: &str, ctrl: bool, shift: bool) -> bool { with(|u| u.key(k, ctrl, shift)).unwrap_or(false) }
 /// Shows a short message.
@@ -161,13 +161,13 @@ impl Ui {
     }
     fn show_update(&mut self) {
         let a = self.app(); let pct = self.update_pct.as_ref().map(|p| p.load(std::sync::atomic::Ordering::Relaxed));
-        let (t, x) = match (&self.update, pct) { (Some(u), Some(p)) => (format!("Getting version {}", u.version), if p < 100 { format!("{p}% downloaded") } else { "Waiting for Android to install it".into() }), (Some(u), None) => (format!("Version {} is out", u.version), "Tap to see what's new".into()), _ => Default::default() };
+        let (t, x) = match (&self.update, pct) { (Some(u), Some(p)) => (format!("Getting version {}", u.version), if p < 100 { format!("{p}% downloaded") } else { (if util::PC.load(std::sync::atomic::Ordering::Relaxed) { "Opening it" } else { "Waiting for Android to install it" }).into() }), (Some(u), None) => (format!("Version {} is out", u.version), "Tap to see what's new".into()), _ => Default::default() };
         if a.get_update_title() != t.as_str() || a.get_update_text() != x.as_str() { a.set_update_title(s(t)); a.set_update_text(s(x)); if self.stack.last() == Some(&Screen::Settings) { self.settings() } }
     }
     fn see_update(&self) {
         let Some(u) = self.update.as_ref().filter(|_| self.update_pct.is_none()) else { return };
         let mut n: String = u.notes.lines().map(|l| l.trim_start_matches(['#', ' ']).replace("**", "").replace('`', "")).collect::<Vec<_>>().join("\n"); if n.chars().count() > 700 { n = n.chars().take(700).collect::<String>() + "…" }
-        self.ask(&format!("Update to {}?", u.version), &format!("{n}\n\n{:.0} MB from GitHub. Android will ask before it installs.", u.size as f64 / 1e6), "Download", "update-get", "", false)
+        self.ask(&format!("Update to {}?", u.version), &format!("{n}\n\n{:.0} MB from GitHub. {}", u.size as f64 / 1e6, if cfg!(windows) { "The installer opens when it has arrived." } else if util::PC.load(std::sync::atomic::Ordering::Relaxed) { "It goes to your Downloads folder, for you to install." } else { "Android will ask before it installs." }), "Download", "update-get", "", false)
     }
     fn get_update(&mut self) {
         let Some(up) = self.update.clone().filter(|_| self.update_pct.is_none()) else { return };

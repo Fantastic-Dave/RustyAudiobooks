@@ -4,4 +4,5 @@ target
 *.apk
 *.exe
 *.deb
+*.dmg
 *.tar.gz

@@ -2,7 +2,7 @@
 
 <img src="android/icon-512.png" width="96" alt="">
 
-A client for [Audiobookshelf](https://www.audiobookshelf.org) on Android, Windows and Linux, written in Rust and light on memory. Built for Audiobookshelf 3.0; needs a server from 2.26 on, and a 64-bit phone with Android 10 or later, or a 64-bit computer with Windows 10 or later or Linux.
+A client for [Audiobookshelf](https://www.audiobookshelf.org) on Android, Windows, Mac and Linux, written in Rust and light on memory. Built for Audiobookshelf 3.0; needs a server from 2.26 on, and a 64-bit phone with Android 10 or later, or a 64-bit computer with Windows 10, macOS 11 or a Linux from about 2020, or later. ARM computers have their own versions.
 
 ![The six designs by day](docs/designs-day.png)
 ![The player in each design by night](docs/designs-night.png)
@@ -25,8 +25,10 @@ Not included: Chromecast and home screen widgets. This is an early release: Andr
 Everything is under [Releases](https://github.com/Fantastic-Dave/RustyAudiobooks/releases/latest).
 
 - **Android:** open `RustyAudiobooks.apk` on your phone, and allow installs from your browser when Android asks.
-- **Windows:** run `RustyAudiobooks-Setup.exe`. It isn't signed with a paid certificate, so Windows may say it's from an unknown publisher; choose More info, then Run anyway.
+- **Windows:** run `RustyAudiobooks-Setup.exe`, or `RustyAudiobooks-Setup-arm64.exe` on an ARM computer such as a Snapdragon laptop. It isn't signed with a paid certificate, so Windows may say it's from an unknown publisher; choose More info, then Run anyway.
+- **Mac:** open `RustyAudiobooks-Mac.dmg`, drag the app into Applications and open it. It works on Apple and Intel processors. It isn't signed through a paid Apple account, so macOS stops it the first time: go to System Settings, Privacy & Security, scroll down and choose Open Anyway.
 - **Debian, Ubuntu, Mint:** `sudo apt install ./RustyAudiobooks-Linux.deb`
+- **Linux on ARM**, such as a 64-bit Raspberry Pi: the same, with the files that have `arm64` in their names.
 - **Other Linux:** unpack `RustyAudiobooks-Linux.tar.gz` and run `./install.sh` in it. `./install.sh remove` takes it away again.
 
 ## Privacy
@@ -40,7 +42,7 @@ This is an independent project, not made or endorsed by the Audiobookshelf team.
 - `core/` is the app without a face: server client, offline store, syncing, downloads, audio engine.
 - `app/` is the screens (`app/ui`, in Slint) and the code that drives them (`app/src/ui.rs`).
 - `app/src/android.rs` is sound output and the bridge to Android.
-- `app/src/desktop.rs` is the same for Windows and Linux, and `desktop/` holds the installer files.
+- `app/src/desktop.rs` is the same for Windows, Mac and Linux, with `app/src/mac.rs` for what only a Mac needs, and `desktop/` holds the installer files.
 - `android/java/` is about 250 lines of Java. Android only accepts Java classes for background playback, lock screen controls and Android Auto.
 - `vendor/slint-android-femtovg` is Slint's Android backend, changed to draw with FemtoVG instead of Skia, so there is no C++ in the app.
 
@@ -56,9 +58,9 @@ On a computer with Android Studio's NDK and the Rust target `aarch64-linux-andro
 
 `package.sh` signs with the key in `KEYSTORE` (password in `KEYPASS`). Make one with `keytool`, and keep it safe and private: Android only installs an update over an app signed with the same key. The key for the published releases isn't in this repository.
 
-For Linux run `./package-linux.sh`, and for Windows `./build-windows.sh` followed by `makensis` on `desktop/setup.nsi` (its first lines show how). Both work on Linux.
+For Linux run `./package-linux.sh`, for a Mac `./package-mac.sh` on a Mac, and for Windows `./build-windows.sh` on Linux followed by `makensis` on `desktop/setup.nsi`.
 
-To publish an update, raise both version numbers in `android/AndroidManifest.xml` and the one in each `Cargo.toml`, then attach the APK, the Windows installer and both Linux files, under the names above, to a GitHub release tagged like `v0.4.2`. The updater looks for those names.
+GitHub can do all of it. `.github/workflows/build.yml` builds every version on the right kind of machine, opens each one there to see that it draws, and puts the files in a draft release. To publish an update, raise the version in both `Cargo.toml` files and both version numbers in `android/AndroidManifest.xml`, write what's new in `RELEASE.md`, and push to `main`. When the draft appears under Releases, look it over and press Publish. The Android app is only included when the repository has a secret called `ANDROID_KEY`, holding the signing key file as base64. Keep the file names as they are: the updater looks for them.
 
 ## Testing without a phone
 

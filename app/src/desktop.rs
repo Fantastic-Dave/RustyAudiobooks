@@ -1,4 +1,4 @@
-//! Windows and Linux glue: sound output, media keys, file dialogs, one running copy, and the way back from single sign-on.
+//! Windows, Mac and Linux glue: sound output, media keys, file dialogs, one running copy, and the way back from single sign-on.
 use rustyaudiobooks_core::{core::{Core, Snapshot, core}, engine::{SINK, Sink}, sso, update, util};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use slint::{ComponentHandle, winit_030::{EventResult, WinitWindowAccessor, winit}};
@@ -91,15 +91,27 @@ pub fn open_url(u: &str) {
     let u = u.to_string(); std::thread::spawn(move || if open::that_detached(&u).is_err() { say("Couldn't open your web browser.") });
 }
 pub fn pick(kind: &str, many: bool) {
-    let d = rfd::FileDialog::new().set_title(if many { "Choose files" } else { "Choose a file" });
+    #[cfg(target_os = "macos")] let d = rfd::AsyncFileDialog::new();
+    #[cfg(not(target_os = "macos"))] let d = rfd::FileDialog::new();
+    let d = d.set_title(if many { "Choose files" } else { "Choose a file" });
     let d = match kind { k if k.starts_with("image/") => d.add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "gif"]), k if k.starts_with("audio/") => d.add_filter("Audio", &["m4b", "m4a", "mp3", "flac", "ogg", "opus", "aac", "wav"]), _ => d };
-    std::thread::spawn(move || { let v = if many { d.pick_files().unwrap_or_default() } else { d.pick_file().into_iter().collect() }; soon(move || crate::ui::picked(v)) });
+    // A Mac only shows its file window from the main thread.
+    #[cfg(target_os = "macos")] { let _ = slint::spawn_local(async move { let v = if many { d.pick_files().await.unwrap_or_default() } else { d.pick_file().await.into_iter().collect() }; crate::ui::picked(v.into_iter().map(|f| f.path().to_path_buf()).collect()) }); }
+    #[cfg(not(target_os = "macos"))] std::thread::spawn(move || { let v = if many { d.pick_files().unwrap_or_default() } else { d.pick_file().into_iter().collect() }; soon(move || crate::ui::picked(v)) });
 }
 pub fn leave() { let _ = slint::quit_event_loop(); }
 /// Moves a finished file into Downloads, never over something already there.
-pub fn keep(path: &str, name: &str) -> bool {
-    let Some(dir) = dirs::download_dir().or_else(dirs::home_dir) else { return false }; let _ = std::fs::create_dir_all(&dir);
-    std::fs::copy(path, free_name(&dir, name)).is_ok()
+pub fn keep(path: &str, name: &str) -> bool { saved(path, name).is_some() }
+fn saved(path: &str, name: &str) -> Option<PathBuf> {
+    let dir = dirs::download_dir().or_else(dirs::home_dir)?; let _ = std::fs::create_dir_all(&dir); let to = free_name(&dir, name);
+    std::fs::copy(path, &to).is_ok().then_some(to)
+}
+/// The file on GitHub made for this computer.
+fn made_for_this() -> &'static str {
+    let arm = cfg!(target_arch = "aarch64");
+    if cfg!(windows) { return if arm { "RustyAudiobooks-Setup-arm64.exe" } else { "RustyAudiobooks-Setup.exe" } }
+    if cfg!(target_os = "macos") { return "RustyAudiobooks-Mac.dmg" }
+    match (Path::new("/etc/debian_version").exists(), arm) { (true, false) => "RustyAudiobooks-Linux.deb", (true, true) => "RustyAudiobooks-Linux-arm64.deb", (false, false) => "RustyAudiobooks-Linux.tar.gz", (false, true) => "RustyAudiobooks-Linux-arm64.tar.gz" }
 }
 fn free_name(dir: &Path, name: &str) -> PathBuf {
     let name = name.trim_end_matches(['.', ' ']); let (a, b) = name.rsplit_once('.').map_or((name, String::new()), |(a, b)| (a, format!(".{b}")));
@@ -109,7 +121,8 @@ pub fn install(path: &str) {
     if cfg!(windows) {
         match std::process::Command::new(path).spawn() { Ok(_) => { let _ = slint::quit_event_loop(); } Err(e) => { let e = e.to_string(); soon(move || crate::ui::install_failed(e)) } }
     } else {
-        let ok = keep(path, &format!("{NAME}{}", update::FILE.get().unwrap_or(&""))); soon(move || crate::ui::install_failed(String::new()));
+        let to = saved(path, update::FILE.get().unwrap_or(&NAME)); let ok = to.is_some(); soon(move || crate::ui::install_failed(String::new()));
+        if cfg!(target_os = "macos") && let Some(f) = to { let _ = open::that_detached(f); return say("Close RustyAudiobooks, then drag the new one into Applications.") }
         say(if ok { "The new version is in your Downloads folder. Open it to install." } else { "The new version couldn't be saved to Downloads." })
     }
 }
@@ -132,18 +145,22 @@ fn only_one(data: &Path, ask: &str) -> Option<std::fs::File> {
         std::thread::spawn(move || for s in l.incoming().flatten() {
             let _ = s.set_read_timeout(Some(Duration::from_secs(2))); let mut t = String::new(); let _ = s.take(8192).read_to_string(&mut t);
             // Only another copy run by the same person can have read the word.
-            if let Some((w, ask)) = t.split_once('\n') && w == word { let ask = ask.to_string(); soon(move || { if ask.starts_with(sso::RETURN) { crate::ui::came_back(ask) } raise() }) }
+            if let Some((w, ask)) = t.split_once('\n') && w == word { asked(ask.into()) }
         });
     }
     Some(f)
 }
 thread_local!(static WIN: RefCell<Option<slint::Weak<crate::Main>>> = const { RefCell::new(None) });
+/// Another copy, or the Mac itself, passes on a link to open.
+pub fn asked(ask: String) { soon(move || { CHECK.with(|c| if let Some(c) = c.borrow_mut().as_mut() { c.push(format!("link: {ask}")) }); if ask.starts_with(sso::RETURN) { crate::ui::came_back(ask) } raise() }) }
 fn raise() { WIN.with(|w| if let Some(m) = w.borrow().as_ref().and_then(|w| w.upgrade()) { m.window().set_minimized(false); m.window().with_winit_window(|w| w.focus_window()); }); }
 /// Tells the system that this app opens the address the browser returns to after single sign-on. Only done when it's used.
 fn answer_to_links() {
     let Ok(me) = std::env::current_exe() else { return };
     #[cfg(windows)] { let _ = (|| -> std::io::Result<()> { let k = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(r"Software\Classes\audiobookshelf")?.0; k.set_value("", &"URL:Audiobookshelf")?; k.set_value("URL Protocol", &"")?; k.create_subkey(r"shell\open\command")?.0.set_value("", &format!("\"{}\" \"%1\"", me.display())) })(); }
-    #[cfg(not(windows))] if let Some(d) = dirs::data_dir().map(|d| d.join("applications")) {
+    // A Mac reads this from the app itself.
+    #[cfg(target_os = "macos")] let _ = me;
+    #[cfg(not(any(windows, target_os = "macos")))] if let Some(d) = dirs::data_dir().map(|d| d.join("applications")) {
         let id = "dev.foredge.RustyAudiobooks.link.desktop"; let _ = std::fs::create_dir_all(&d);
         let _ = std::fs::write(d.join(id), format!("[Desktop Entry]\nType=Application\nName={NAME}\nExec=\"{}\" %u\nNoDisplay=true\nMimeType=x-scheme-handler/audiobookshelf;\n", me.display()));
         let _ = std::process::Command::new("xdg-mime").args(["default", id, "x-scheme-handler/audiobookshelf"]).status();
@@ -177,7 +194,7 @@ impl Media {
         let c = n.chapters.get(n.chapter).cloned().unwrap_or_default();
         if (&now.0, now.1, now.3) != (&self.shown.0, self.shown.1, self.shown.3) && n.active {
             let title = if n.chapters.len() > 1 && !c.title.is_empty() { &c.title } else { &n.title };
-            let art = core.cache.join("covers").join(format!("{}-{}.jpg", n.item, n.updated)); let art = art.exists().then(|| format!("file://{}", art.display()));
+            let art = core.cache.join("covers").join(format!("{}-{}.jpg", n.item, n.updated)); let art = art.exists().then(|| format!("file://{}", if cfg!(windows) { art.display().to_string() } else { art.display().to_string().replace(' ', "%20") }));
             let _ = self.c.set_metadata(MediaMetadata { title: Some(title), album: Some(&n.title), artist: Some(&n.author), cover_url: art.as_deref(), duration: Some(Duration::from_secs_f64((c.end - c.start).max(0.))) });
         }
         let progress = Some(MediaPosition(Duration::from_secs_f64((n.pos - c.start).max(0.))));
@@ -191,20 +208,23 @@ fn key_name(k: &winit::keyboard::Key) -> String { use winit::keyboard::{Key, Nam
 fn local_offset() { util::TZ_OFFSET_SECS.store(chrono::Local::now().offset().local_minus_utc() as i64, Relaxed); }
 
 pub fn main() {
-    let ask = std::env::args().nth(1).unwrap_or_default();
-    let home = std::env::var_os("RUSTYAUDIOBOOKS_HOME").map(PathBuf::from);
+    let mut ask = std::env::args().nth(1).unwrap_or_default();
+    let check = (ask == "--check").then(|| PathBuf::from(std::env::args().nth(2).unwrap_or_else(|| "check".into()))); if check.is_some() { ask.clear() }
+    let home = std::env::var_os("RUSTYAUDIOBOOKS_HOME").map(PathBuf::from).or_else(|| check.as_ref().map(|c| c.join("home")));
     let data = home.clone().or_else(|| dirs::data_local_dir().map(|d| d.join(NAME))).unwrap_or_else(|| NAME.into());
     let cache = home.map(|h| h.join("cache")).or_else(|| if cfg!(windows) { Some(data.join("cache")) } else { dirs::cache_dir().map(|d| d.join(NAME)) }).unwrap_or_else(|| data.join("cache"));
     let Some(_lock) = only_one(&data, &ask) else { return };
     util::PC.store(true, Relaxed); local_offset();
-    let _ = update::FILE.set(if cfg!(windows) { "-Setup.exe" } else if Path::new("/etc/debian_version").exists() { ".deb" } else { ".tar.gz" });
+    let _ = update::FILE.set(made_for_this());
     let crash = data.join("crash.txt");
     std::panic::set_hook(Box::new(move |i| { let t = format!("{NAME} {} on {}\n{}\n{i}\n{}\n", env!("CARGO_PKG_VERSION"), std::env::consts::OS, util::when(util::local_ms()), std::thread::current().name().unwrap_or("?")); let _ = std::fs::write(&crash, &t); eprintln!("{t}"); }));
     let _ = SINK.set(Box::new(Out::open));
-    let core = Core::init(&data, &cache); core.set_device("", if cfg!(windows) { "Windows computer" } else { "Linux computer" }, 0);
+    let core = Core::init(&data, &cache); core.set_device("", if cfg!(windows) { "Windows computer" } else if cfg!(target_os = "macos") { "Mac" } else { "Linux computer" }, 0);
     let win = crate::ui::open(core.clone());
     let (w, h): (f32, f32) = core.root.get::<Option<(f32, f32)>>("window.json").unwrap_or((1180., 800.)); win.window().set_size(slint::LogicalSize::new(w.clamp(360., 4000.), h.clamp(520., 3000.)));
     WIN.with(|x| *x.borrow_mut() = Some(win.as_weak()));
+    #[cfg(target_os = "macos")] crate::mac::listen();
+    if let Some(c) = &check { self_check(&win, c.clone()) }
     if ask.starts_with(sso::RETURN) { crate::ui::came_back(ask) }
     let (mut ctrl, mut shift) = (false, false);
     win.window().on_winit_window_event(move |_, e| {
@@ -222,12 +242,39 @@ pub fn main() {
     let media: RefCell<Option<Option<Media>>> = RefCell::new(None); let (weak, c) = (win.as_weak(), core.clone()); let t = slint::Timer::default();
     t.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || { let mut m = media.borrow_mut(); if m.is_none() { *m = weak.upgrade().map(|w| { icons(&w); Media::open(&w) }) } if let Some(Some(m)) = m.as_mut() { m.show(&c, &c.snapshot()) } });
     let ran = win.run();
-    let s = win.window().size().to_logical(win.window().scale_factor()); if ran.is_ok() && !win.window().is_maximized() && s.width > 300. { core.root.put("window.json", &(s.width, s.height)) }
     // Without working graphics drivers, start again drawing in plain software.
     if let Err(e) = &ran && std::env::var_os("SLINT_BACKEND").is_none() && let Ok(me) = std::env::current_exe() { eprintln!("{e}"); drop(_lock); let _ = std::process::Command::new(me).env("SLINT_BACKEND", "winit-software").spawn(); std::process::exit(0) }
-    // Leave with the place safely sent, but never hang on a server that has gone.
+    if let Err(e) = &ran { eprintln!("{e}") }
+    finish(); std::process::exit(ran.is_err() as i32)
+}
+/// Leaves with the place safely sent, but never hangs on a server that has gone. On a Mac, Quit comes straight here.
+pub fn finish() {
+    static DONE: AtomicBool = AtomicBool::new(false); if DONE.swap(true, Relaxed) { return }
+    let Some(core) = core() else { return };
+    if let Some(win) = WIN.with(|w| w.borrow().as_ref().and_then(|w| w.upgrade())) { let s = win.window().size().to_logical(win.window().scale_factor()); if !win.window().is_maximized() && s.width > 300. { core.root.put("window.json", &(s.width, s.height)) } }
+    CHECK.with(|c| if let Some(c) = c.borrow_mut().take() { let _ = std::fs::write(REPORT.get().unwrap(), c.join("\n") + "\nclosed properly\n"); });
     core.pause(); crate::ui::set_visible(false); let (tx, rx) = std::sync::mpsc::channel(); let c = core.clone(); std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(150)); c.flush(); let _ = tx.send(()); }); let _ = rx.recv_timeout(Duration::from_secs(4));
-    std::process::exit(0)
+}
+static REPORT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+thread_local!(static CHECK: RefCell<Option<Vec<String>>> = const { RefCell::new(None) });
+/// `--check FOLDER`: opens for a few seconds, then leaves a picture of the window and a report. The build machines use it.
+fn self_check(win: &crate::Main, to: PathBuf) {
+    let _ = std::fs::create_dir_all(&to); let _ = REPORT.set(to.join("report.txt")); CHECK.with(|c| *c.borrow_mut() = Some(vec![format!("{NAME} {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH), format!("updates from: {}", made_for_this())]));
+    let weak = win.as_weak();
+    slint::Timer::single_shot(Duration::from_secs(7), move || {
+        let note = |t: String| CHECK.with(|c| if let Some(c) = c.borrow_mut().as_mut() { c.push(t) });
+        // Three seconds of silence must take about that long to be played.
+        note(match Out::open(44100, 2) { Ok(mut o) => { let t = Instant::now(); match (0..30).try_for_each(|_| o.write(&[0.; 8820])) { Ok(()) => format!("sound: 3.0 s taken in {:.1} s", t.elapsed().as_secs_f64()), Err(e) => format!("sound: {e}") } } Err(e) => format!("sound: {e}") });
+        if let Some(w) = weak.upgrade() {
+            note(format!("media keys: {}", Media::open(&w).is_some())); note(format!("scale: {}", w.window().scale_factor()));
+            match w.window().take_snapshot() {
+                Ok(p) => { let b = p.as_bytes(); let first = &b[..4]; let odd = b.chunks_exact(4).filter(|x| *x != first).count(); let ok = image::save_buffer(to.join("window.png"), b, p.width(), p.height(), image::ExtendedColorType::Rgba8).is_ok(); note(format!("picture: {} by {}, {} drawn, saved {ok}", p.width(), p.height(), if odd * 200 > b.len() / 4 { "something" } else { "nothing" })) }
+                Err(e) => note(format!("picture: {e}")),
+            }
+        }
+        #[cfg(target_os = "macos")] crate::mac::quit();
+        #[cfg(not(target_os = "macos"))] { let _ = slint::quit_event_loop(); }
+    });
 }
 
 #[cfg(test)]
