@@ -4,7 +4,7 @@ name: Build
 on:
   push:
     branches: [main, build-test]
-    paths: [app/Cargo.toml, .github/workflows/build.yml, RELEASE.md]
+    paths-ignore: [README.md, "docs/**"]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
@@ -21,7 +21,6 @@ jobs:
           - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc }
           - { name: windows-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
           - { name: mac, os: macos-15 }
-          - { name: mac-intel-check, os: macos-15-intel }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -57,16 +56,11 @@ jobs:
             windows*)
               cp target/${{ matrix.target }}/release/RustyAudiobooks.exe out/
               timeout 60 out/RustyAudiobooks.exe --check check > check/said.txt 2>&1 || echo "left with $?" >> check/said.txt; sleep 15 ;;
-            mac*)
-              cp target/mac/*.dmg out/; hdiutil attach -nobrowse -mountpoint /tmp/disk out/RustyAudiobooks-Mac.dmg >/dev/null; cp -R /tmp/disk/RustyAudiobooks.app /Applications/; hdiutil detach /tmp/disk >/dev/null
-              ( sleep 5; open "audiobookshelf://test-link" ) &
-              open -W -a /Applications/RustyAudiobooks.app --args --check "$PWD/check" > check/said.txt 2>&1 & P=$!; for i in $(seq 40); do [ -s check/report.txt ] && break; sleep 1; done; sleep 3; kill $P 2>/dev/null || true
-              ls ~/Library/Logs/DiagnosticReports/ | grep -i rusty >> check/said.txt || true ;;
+            mac*) cp target/mac/*.dmg out/; desktop/try-mac.sh out/RustyAudiobooks-Mac.dmg; exit ;;
           esac
           R=$(cat check/report.txt check/said.txt check/home/crash.txt 2>/dev/null | head -c 3000 || true); echo "$R"
           M=${R//'%'/%25}; M=${M//$'\r'/}; M=${M//$'\n'/%0A}; echo "::notice title=${{ matrix.name }}::$M"
           grep -q "something drawn, saved true" check/report.txt && grep -q "closed properly" check/report.txt
-          case "${{ matrix.name }}" in mac*) grep -q "link: audiobookshelf://test-link" check/report.txt ;; esac
       - name: What went wrong
         if: failure()
         run: M=$(grep -n -A14 -E "^error|panicked|FAILED|fatal|undefined|not found|cannot|denied" build.log | tail -60 | head -c 6000); [ -n "$M" ] || M=$(tail -30 build.log); M=${M//'%'/%25}; M=${M//$'\r'/}; M=${M//$'\n'/%0A}; echo "::error title=${{ matrix.name }}::$M"
@@ -74,8 +68,20 @@ jobs:
         if: always()
         with: { name: "check-${{ matrix.name }}", path: check, if-no-files-found: ignore, retention-days: 5 }
       - uses: actions/upload-artifact@v6
-        if: matrix.name != 'mac-intel-check'
         with: { name: "app-${{ matrix.name }}", path: out, if-no-files-found: error, retention-days: 5 }
+
+  mac-intel:
+    needs: desktop
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with: { name: app-mac, path: out }
+      - run: desktop/try-mac.sh out/RustyAudiobooks-Mac.dmg
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: check-mac-intel, path: check, retention-days: 5 }
 
   # The phone app must carry the same signature every time, or phones refuse the update. The key is kept as a repository
   # secret called ANDROID_KEY (the key file as base64). Without it this step is left out, and the draft says so.
@@ -104,7 +110,7 @@ jobs:
         with: { name: app-android, path: out, if-no-files-found: ignore, retention-days: 5 }
 
   draft:
-    needs: [desktop, android]
+    needs: [desktop, mac-intel, android]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
