@@ -127,7 +127,13 @@ impl Ui {
         if self.core.account().is_some() && self.stack.last() != Some(&Screen::Home) { self.go(Screen::Home); return true }
         false
     }
+    /// The library's name and the list to pick another from. The sidebar and Classic's top bar offer them on every screen.
+    fn names(&self) {
+        let lib = self.core.library(); let a = self.app(); a.set_library_name(s(lib.as_ref().map_or("Library", |l| &l.name))); a.set_podcasts(lib.as_ref().is_some_and(|l| l.podcast));
+        a.set_libraries(model(self.core.libraries().iter().map(|l| row(&l.id, &l.name, if l.podcast { "Podcasts" } else { "Audiobooks" }, "", lib.as_ref().is_some_and(|x| x.id == l.id))).collect()));
+    }
     fn fill(&mut self, sc: Screen) {
+        self.names();
         match sc { Screen::Home => self.home(), Screen::Library => self.library(), Screen::Group => self.show_group(), Screen::Search => { let q = self.app().get_query(); self.search(&q) } Screen::Book => self.show_item(), Screen::Downloads => self.show_downloads(), Screen::More => self.more(), Screen::Settings => self.settings(), Screen::Morning => self.show_night(), Screen::Conflict => self.show_clash(), Screen::Places => self.show_places(), Screen::Page => self.page_again(), Screen::Player | Screen::Bedtime => { self.edge_key = Default::default(); self.player() } _ => () }
     }
     fn tick(&mut self) {
@@ -138,7 +144,7 @@ impl Ui {
         if let Some(t) = self.core.note() { self.toast(t) }
         match self.stack.last() { Some(Screen::Page) => self.page_poll(), Some(Screen::Reader) => self.read_tick(), _ => () }
         let r = self.core.revision();
-        if r != self.rev { self.rev = r; if let Some(sc) = self.stack.last().copied() && matches!(sc, Screen::Home | Screen::Library | Screen::Book | Screen::Downloads | Screen::More | Screen::Group | Screen::Places) { self.fill(sc) } }
+        if r != self.rev { self.rev = r; self.names(); if let Some(sc) = self.stack.last().copied() && matches!(sc, Screen::Home | Screen::Library | Screen::Book | Screen::Downloads | Screen::More | Screen::Group | Screen::Places) { self.fill(sc) } }
     }
     fn refresh(&mut self, say: bool) {
         self.last_refresh = Some(Instant::now()); self.app().set_refreshing(true);
@@ -241,7 +247,6 @@ impl Ui {
 
     // ---- home ------------------------------------------------------------------------------
     fn home(&mut self) {
-        { let l = self.core.library(); let a = self.app(); a.set_library_name(s(l.as_ref().map_or("Library", |l| &l.name))); a.set_podcasts(l.is_some_and(|l| l.podcast)); }
         let going: Vec<(Lite, Progress, String)> = self.core.continuing().into_iter().filter_map(|p| { let l = self.lite(&p.item)?; let t = if p.episode.is_empty() { String::new() } else { self.core.cached_item(&p.item)?.episodes.iter().find(|e| e.id == p.episode)?.title.clone() }; Some((l, p, t)) }).take(6).collect();
         let mut rows = vec![];
         for (l, p, t) in &going { let sp = self.core.speed_for(&p.key()); let mut b = self.book(l, &p.episode, Some(p), if p.reading() { format!("{:.0}% read", p.read * 100.) } else { format!("{} left", util::human((p.duration - p.time) / sp)) }); if !t.is_empty() { b.sub = b.title.clone(); b.title = s(t) } rows.push(b) }
@@ -275,8 +280,7 @@ impl Ui {
         let lib = self.core.library(); let items = self.core.items(); let st = self.core.settings();
         let podcasts = lib.as_ref().is_some_and(|l| l.podcast);
         let a = self.app();
-        a.set_library_name(s(lib.as_ref().map_or("Library", |l| &l.name))); a.set_podcasts(podcasts); a.set_as_grid(st.grid); a.set_sort_desc(st.desc);
-        a.set_libraries(model(self.core.libraries().iter().map(|l| row(&l.id, &l.name, if l.podcast { "Podcasts" } else { "Audiobooks" }, "", lib.as_ref().is_some_and(|x| x.id == l.id))).collect()));
+        a.set_as_grid(st.grid); a.set_sort_desc(st.desc);
         a.set_sorts(model(SORTS.iter().enumerate().map(|(i, n)| row(i.to_string(), n, "", "", i as u32 == st.sort)).collect()));
         let names = ["Everything", "Not started", "In progress", "Finished", "Downloaded", "No ASIN yet"];
         a.set_filters(model(names.iter().enumerate().map(|(i, n)| row(i.to_string(), n, "", "", i == self.filter)).collect())); a.set_filter_name(s(names[self.filter]));
@@ -520,7 +524,8 @@ impl Ui {
             "open-conflict" => { self.clash = core.conflicts().into_iter().next(); self.clash_i = 0; self.go(Screen::Conflict) } "pick-clash" => { self.clash_i = b.parse().unwrap_or(0); self.show_clash() }
             "resolve" => if let Some(c) = self.clash.take() { let t = if self.clash_i == 0 { c.phone.time } else { c.server.time }; self.stack.retain(|x| *x != Screen::Conflict); job(&core, move |k| k.resolve(&c, t, true), |u, r| match r { Ok(()) => { u.shown_now = Default::default(); u.go(Screen::Player) } Err(e) => { u.go(Screen::Home); u.toast(e.to_string()) } }) },
             "query" => self.search(b), "sort" => { let n = b.parse().unwrap_or(0); core.edit_settings(|x| { x.sort = n; x.desc = matches!(n, 2 | 3 | 4 | 5 | 6) }); self.app().set_sheet(Sheet::None); self.app().set_library_y(0.); self.library() } "sort-dir" => { core.edit_settings(|x| x.desc = !x.desc); self.app().set_library_y(0.); self.library() } "filter" => { self.filter = b.parse().unwrap_or(0); self.app().set_sheet(Sheet::None); self.app().set_library_y(0.); self.library() } "toggle-grid" => { core.edit_settings(|x| x.grid = !x.grid); self.app().set_library_y(0.); self.library() }
-            "library" => { core.select_library(b); self.app().set_sheet(Sheet::None); self.app().set_library_y(0.); self.app().set_view(0); self.filter = 0; self.library(); self.refresh(false) }
+            "library" => { core.select_library(b); self.app().set_sheet(Sheet::None); self.app().set_library_y(0.); self.app().set_view(0); self.filter = 0; self.app().set_home_y(0.);
+                if self.stack.last() == Some(&Screen::Home) { self.fill(Screen::Home) } else { self.go(Screen::Library) } self.refresh(false) }
             "version" => { if b == id { return } let (Some(from), Some(to)) = (core.progress(&id, ""), core.lite(b)) else { return self.open_item(b) }; let t = core.progress(b, ""); if from.time > 1. && !from.finished && t.is_none_or(|t| t.updated < from.updated) { let d = from.duration.max(1.); core.set_place(b, "", (from.time / d * to.duration).min(to.duration - 1.), to.duration); } if self.stack.len() > 1 && self.stack.last() == Some(&Screen::Book) { self.stack.pop(); self.trail.pop(); } self.open_item(b) }
             "download" => match core.download_state(&id) { None => if let Some(i) = &self.item { core.download(i, "") }, Some(d) if d.state == DlState::Failed => if let Some(i) = &self.item { core.download(i, "") }, Some(d) if d.state == DlState::Done => self.act("ask-remove-dl", &format!("{id}|")), _ => core.remove_download(&id) },
             "download-ep" => { let k = model::key(&id, b); match core.download_state(&k) { Some(d) if d.state == DlState::Done => self.act("ask-remove-dl", &format!("{id}|{b}")), Some(d) if d.state != DlState::Failed => core.remove_download(&k), _ => if let Some(i) = &self.item { core.download(i, b) } } }
