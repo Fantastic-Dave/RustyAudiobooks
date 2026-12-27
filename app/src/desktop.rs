@@ -263,7 +263,8 @@ fn self_check(win: &crate::Main, to: PathBuf) {
     let weak = win.as_weak();
     slint::Timer::single_shot(Duration::from_secs(7), move || {
         let note = |t: String| CHECK.with(|c| if let Some(c) = c.borrow_mut().as_mut() { c.push(t) });
-        note(match Out::open(44100, 2) { Ok(mut o) => match o.write(&vec![0.; 44100]) { Ok(()) => { std::thread::sleep(Duration::from_millis(700)); format!("sound: taken, {:.2} s of 0.5 s left", o.latency()) } Err(e) => format!("sound: {e}") }, Err(e) => format!("sound: {e}") });
+        // Three seconds of silence must take about that long to be played.
+        note(match Out::open(44100, 2) { Ok(mut o) => { let t = Instant::now(); match (0..30).try_for_each(|_| o.write(&[0.; 8820])) { Ok(()) => format!("sound: 3.0 s taken in {:.1} s", t.elapsed().as_secs_f64()), Err(e) => format!("sound: {e}") } } Err(e) => format!("sound: {e}") });
         if let Some(w) = weak.upgrade() {
             note(format!("media keys: {}", Media::open(&w).is_some())); note(format!("scale: {}", w.window().scale_factor()));
             match w.window().take_snapshot() {

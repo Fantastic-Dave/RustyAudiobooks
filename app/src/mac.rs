@@ -31,5 +31,8 @@ pub fn listen() {
         NSNotificationCenter::defaultCenter().addObserver_selector_name_object(e, sel!(quitting:), Some(ns_string!("NSApplicationWillTerminateNotification")), None);
     }
 }
-/// The same as choosing Quit from the menu.
-pub fn quit() { if let Some(m) = MainThreadMarker::new() { NSApplication::sharedApplication(m).terminate(None) } }
+/// The same as choosing Quit from the menu, once whatever is happening now is over.
+pub fn quit() {
+    // SAFETY: a plain message to the running application, on the main thread.
+    if let Some(m) = MainThreadMarker::new() { unsafe { let _: () = msg_send![&*NSApplication::sharedApplication(m), performSelector: sel!(terminate:), withObject: None::<&AnyObject>, afterDelay: 0f64]; } }
+}
